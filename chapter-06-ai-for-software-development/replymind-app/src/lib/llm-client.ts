@@ -19,8 +19,8 @@ export async function callLLM(
     }
 
     return getMockFallback();
-  } catch (error) {
-    console.error("[LLM Client] Error calling LLM:", error);
+  } catch {
+    console.warn("[LLM Client] Provider request failed; using fallback");
     return getMockFallback();
   }
 }
@@ -37,6 +37,7 @@ async function callOpenAI(
     },
     body: JSON.stringify({
       model: "gpt-4o-mini",
+      response_format: { type: "json_object" },
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
@@ -47,8 +48,7 @@ async function callOpenAI(
   });
 
   if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`OpenAI API error ${response.status}: ${errorBody}`);
+    throw new Error(`OpenAI API error ${response.status}`);
   }
 
   const data = await response.json();
@@ -84,8 +84,7 @@ async function callGemini(
   });
 
   if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`Gemini API error ${response.status}: ${errorBody}`);
+    throw new Error(`Gemini API error ${response.status}`);
   }
 
   const data = await response.json();

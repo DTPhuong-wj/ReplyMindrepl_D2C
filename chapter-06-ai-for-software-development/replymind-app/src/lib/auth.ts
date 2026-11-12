@@ -30,7 +30,3 @@ export async function getSession(): Promise<SessionUser | null> {
 export function encodeSession(user: SessionUser): string {
   return Buffer.from(JSON.stringify(user)).toString("base64");
 }
-
-export function isStaffRole(role: string): boolean {
-  return ["ADMIN", "MANAGER", "SUPERVISOR", "AGENT"].includes(role);
-}

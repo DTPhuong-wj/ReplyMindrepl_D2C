@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { encodeSession } from "@/lib/auth";
+import { encodeSession, SESSION_COOKIE_NAME } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 
 export async function POST(req: NextRequest) {
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     };
 
     const response = NextResponse.json({ success: true, user: sessionData });
-    response.cookies.set("replymind_session", encodeSession(sessionData), {
+    response.cookies.set(SESSION_COOKIE_NAME, encodeSession(sessionData), {
       httpOnly: false,
       secure: false,
       sameSite: "lax",

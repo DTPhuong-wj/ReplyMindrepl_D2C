@@ -90,6 +90,21 @@ enum FeedbackRating {
   NOT_HELPFUL
 }
 
+enum OrderStatus {
+  PENDING
+  SHIPPING
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  COMPLETED
+  REJECTED
+}
+
 model Brand {
   id             String         @id @default(uuid()) @db.VarChar(36)
   name           String         @db.VarChar(100)
@@ -104,6 +119,8 @@ model Brand {
   conversations  Conversation[]
   messages       Message[]
   aiFeedbacks    AIFeedback[]
+  orders         Order[]
+  refundTickets  RefundTicket[]
   @@map("brands")
 }
 
@@ -230,5 +247,44 @@ model AIFeedback {
   @@index([conversationId])
   @@index([agentId])
   @@map("ai_feedbacks")
+}
+
+model Order {
+  id                 String         @id @default(uuid()) @db.VarChar(36)
+  brandId            String         @map("brand_id") @db.VarChar(36)
+  brand              Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  orderCode          String         @unique @map("order_code") @db.VarChar(50)
+  trackingNumber     String?        @map("tracking_number") @db.VarChar(100)
+  customerName       String         @map("customer_name") @db.VarChar(100)
+  customerIdentifier String         @map("customer_identifier") @db.VarChar(100)
+  items              Json
+  totalAmount        Int            @map("total_amount")
+  status             OrderStatus    @default(PENDING)
+  shippingNote       String?        @map("shipping_note") @db.VarChar(255)
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+  refundTickets      RefundTicket[]
+
+  @@index([brandId, customerIdentifier])
+  @@index([orderCode])
+  @@map("orders")
+}
+
+model RefundTicket {
+  id             String       @id @default(uuid()) @db.VarChar(36)
+  brandId        String       @map("brand_id") @db.VarChar(36)
+  brand          Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  orderId        String       @map("order_id") @db.VarChar(36)
+  order          Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  conversationId String?      @map("conversation_id") @db.VarChar(36)
+  reason         String       @db.Text
+  refundAmount   Int          @map("refund_amount")
+  status         RefundStatus @default(REQUESTED)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  @@index([brandId, status])
+  @@index([orderId])
+  @@map("refund_tickets")
 }
 

@@ -357,3 +357,24 @@ flowchart TB
 - [ ] AI F04 trả về bản nháp phản hồi kèm trích dẫn từ Knowledge Base.
 - [ ] Nút Feedback 👍/👎 ghi nhận thành công vào bảng `ai_feedbacks`.
 - [ ] Toàn bộ ảnh minh chứng (Groups A–D) đã được chụp và lưu vào `evidence/`.
+
+---
+
+## Nâng cấp Kiến trúc 3 Thành phần Chuẩn SaaS (P6.2 — 2026-11-30)
+
+Bám sát quyết định kiến trúc **ADR-0006** (`chapter-05-ai-for-software-design-architecture/docs/decisions/ADR-0006.md`), hệ thống được mở rộng thêm:
+
+1. **Mở rộng CSDL MySQL (`Order` & `RefundTicket`)**:
+   - `Order`: Lưu mã đơn hàng (`ORD-101` → `ORD-104`), mã vận đơn, sản phẩm JSON, tổng tiền, trạng thái (`PENDING`, `SHIPPING`, `DELIVERED`, `CANCELLED`, `REFUNDED`).
+   - `RefundTicket`: Lưu phiếu hoàn tiền liên kết `orderId` và `conversationId`.
+2. **AI & Automation Engine (`src/lib/ai-service.ts`)**:
+   - **RAG (`retrieveRelevantKB`)**: Truy xuất chính xác đoạn chính sách liên quan từ `KnowledgeBase` MySQL và trả kèm `citations`.
+   - **Tool Calling (`extractOrderCode`, `lookupOrderByCode`)**: Tự động nhận diện mã đơn hàng (`#ORD-xxx`) trong tin nhắn khách, truy vấn bảng `Order` trong MySQL và trả về `orderCard` trực quan.
+3. **API Mới & Nâng cấp**:
+   - `GET/PATCH /api/orders`: Tra cứu lịch sử đơn và cập nhật hủy đơn (`CANCELLED`).
+   - `GET/POST /api/refunds`: Tạo phiếu hoàn tiền (`RefundTicket`) và cập nhật trạng thái `REFUNDED`.
+   - `POST /api/ai/suggest` & `POST /api/ai/suggest-reply`: Hỗ trợ RAG + Tool Calling.
+   - `POST /api/messages`: Tự động gắn `orderCard` vào `attachments` khi khách nhắc mã đơn hàng.
+4. **Giao diện Nâng cấp**:
+   - `/customer`: Trang bán hàng D2C giả lập (**Lumina Store**) tích hợp **Chat Widget bong bóng**, hiển thị **Order Card** và **Citation Badges**.
+   - `/workspace`: Cột phải chia 2 tab **AI Co-pilot (Zendesk AI)** và **Hồ sơ & Đơn hàng (Gorgias Style)** với nút **Hủy đơn hàng** & **Phiếu hoàn tiền** trực tiếp.

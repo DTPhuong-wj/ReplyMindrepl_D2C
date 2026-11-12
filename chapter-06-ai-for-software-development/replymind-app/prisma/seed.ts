@@ -1,7 +1,7 @@
 import {
   PrismaClient, BrandStatus, UserStatus, Role, ToneType,
   Channel, ConversationStatus, PriorityLevel, IntentType,
-  SentimentType, MessageSender,
+  SentimentType, MessageSender, OrderStatus,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
@@ -25,7 +25,7 @@ async function main() {
   console.log(`✅ Brand: ${brand.name} (${brand.id})`);
 
   // 2. Users (4 accounts)
-  const admin = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { email: "admin@lumina.vn" },
     update: { fullName: "Trần Quản Trị", role: Role.ADMIN, brandId: brand.id, passwordHash: demoHash, status: UserStatus.ACTIVE },
     create: { email: "admin@lumina.vn", passwordHash: demoHash, fullName: "Trần Quản Trị", role: Role.ADMIN, brandId: brand.id, status: UserStatus.ACTIVE },
@@ -40,7 +40,7 @@ async function main() {
     update: { fullName: "Nguyễn Nhân Viên", role: Role.AGENT, brandId: brand.id, passwordHash: demoHash, status: UserStatus.ACTIVE },
     create: { email: "agent@lumina.vn", passwordHash: demoHash, fullName: "Nguyễn Nhân Viên", role: Role.AGENT, brandId: brand.id, status: UserStatus.ACTIVE },
   });
-  const customer = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { email: "customer@lumina.vn" },
     update: { fullName: "Khách Hàng Demo", role: Role.CUSTOMER, brandId: brand.id, passwordHash: demoHash, status: UserStatus.ACTIVE },
     create: { email: "customer@lumina.vn", passwordHash: demoHash, fullName: "Khách Hàng Demo", role: Role.CUSTOMER, brandId: brand.id, status: UserStatus.ACTIVE },
@@ -108,42 +108,122 @@ async function main() {
   }
   console.log(`✅ 4 bài KB: Đổi trả, Vận chuyển, Hoàn tiền, Hủy đơn`);
 
-  // 5. Conversations
-  const conv1 = await prisma.conversation.create({
-    data: {
-      brandId: brand.id, customerName: "Nguyễn Văn An", customerIdentifier: "0912345678",
-      channel: Channel.FACEBOOK, assignedAgentId: agent.id, status: ConversationStatus.OPEN,
-      priority: PriorityLevel.URGENT, latestIntent: IntentType.COMPLAINT, latestSentiment: SentimentType.ANGRY,
-      slaDeadline: new Date(Date.now() + 15 * 60 * 1000),
-      messages: {
-        create: [{
-          brandId: brand.id, senderType: MessageSender.CUSTOMER,
-          content: "Shop làm ăn kiểu gì thế này? Đơn serum trị mụn đặt từ thứ 2 hẹn 2 ngày giao mà nay 4 ngày vẫn chưa thấy bưu tá gọi! Mai tôi đi công tác rồi, hôm nay không giao trước 17h thì hủy đơn hoàn tiền gấp cho tôi!",
-          intent: IntentType.COMPLAINT, sentiment: SentimentType.ANGRY, priority: PriorityLevel.URGENT, confidence: 0.98,
-          aiMetadata: { urgency_reason: "Khách giận dữ giao trễ 4 ngày, yêu cầu giao trước 17h hoặc hoàn tiền gấp." },
-        }],
+  // 5. Conversations (idempotent)
+  const existingConv1 = await prisma.conversation.findFirst({ where: { brandId: brand.id, customerIdentifier: "0912345678" } });
+  if (!existingConv1) {
+    await prisma.conversation.create({
+      data: {
+        brandId: brand.id, customerName: "Nguyễn Văn An", customerIdentifier: "0912345678",
+        channel: Channel.FACEBOOK, assignedAgentId: agent.id, status: ConversationStatus.OPEN,
+        priority: PriorityLevel.URGENT, latestIntent: IntentType.COMPLAINT, latestSentiment: SentimentType.ANGRY,
+        slaDeadline: new Date(Date.now() + 15 * 60 * 1000),
+        messages: {
+          create: [{
+            brandId: brand.id, senderType: MessageSender.CUSTOMER,
+            content: "Shop làm ăn kiểu gì thế này? Đơn #ORD-102 serum trị mụn đặt từ thứ 2 hẹn 2 ngày giao mà nay 4 ngày vẫn chưa thấy bưu tá gọi! Mai tôi đi công tác rồi, hôm nay không giao trước 17h thì hủy đơn hoàn tiền gấp cho tôi!",
+            intent: IntentType.COMPLAINT, sentiment: SentimentType.ANGRY, priority: PriorityLevel.URGENT, confidence: 0.98,
+            aiMetadata: { summary_reason: "Khách giận dữ đơn #ORD-102 giao trễ 4 ngày, yêu cầu giao trước 17h hoặc hoàn tiền gấp." },
+          }],
+        },
       },
-    },
-  });
+    });
+  }
 
-  const conv2 = await prisma.conversation.create({
-    data: {
-      brandId: brand.id, customerName: "Trần Thị Mai", customerIdentifier: "mai.tran@gmail.com",
-      channel: Channel.WEB_CHAT, assignedAgentId: agent.id, status: ConversationStatus.OPEN,
-      priority: PriorityLevel.MEDIUM, latestIntent: IntentType.PRODUCT_INQUIRY, latestSentiment: SentimentType.NEUTRAL,
-      slaDeadline: new Date(Date.now() + 60 * 60 * 1000),
-      messages: {
-        create: [{
-          brandId: brand.id, senderType: MessageSender.CUSTOMER,
-          content: "Chào shop, da mình thuộc tuýp dầu mụn nhạy cảm thì dùng Serum Niacinamide 10% bên shop có bị châm chích không ạ? Nếu lỡ mua về dùng mà da bị kích ứng thì shop có hỗ trợ đổi trả không bạn?",
-          intent: IntentType.PRODUCT_INQUIRY, sentiment: SentimentType.NEUTRAL, priority: PriorityLevel.MEDIUM, confidence: 0.94,
-        }],
+  const existingConv2 = await prisma.conversation.findFirst({ where: { brandId: brand.id, customerIdentifier: "mai.tran@gmail.com" } });
+  if (!existingConv2) {
+    await prisma.conversation.create({
+      data: {
+        brandId: brand.id, customerName: "Trần Thị Mai", customerIdentifier: "mai.tran@gmail.com",
+        channel: Channel.WEB_CHAT, assignedAgentId: agent.id, status: ConversationStatus.OPEN,
+        priority: PriorityLevel.MEDIUM, latestIntent: IntentType.PRODUCT_INQUIRY, latestSentiment: SentimentType.NEUTRAL,
+        slaDeadline: new Date(Date.now() + 60 * 60 * 1000),
+        messages: {
+          create: [{
+            brandId: brand.id, senderType: MessageSender.CUSTOMER,
+            content: "Chào shop, da mình thuộc tuýp dầu mụn nhạy cảm thì dùng Serum Niacinamide 10% bên shop có bị châm chích không ạ? Nếu lỡ mua về dùng mà da bị kích ứng thì shop có hỗ trợ đổi trả không bạn?",
+            intent: IntentType.PRODUCT_INQUIRY, sentiment: SentimentType.NEUTRAL, priority: PriorityLevel.MEDIUM, confidence: 0.94,
+            aiMetadata: { summary_reason: "Khách hỏi tư vấn sản phẩm cho da nhạy cảm và chính sách đổi trả khi kích ứng." },
+          }],
+        },
       },
-    },
-  });
+    });
+  }
 
-  console.log(`✅ 2 Hội thoại mẫu: [URGENT] ${conv1.customerName}, [MEDIUM] ${conv2.customerName}`);
-  console.log("\n🎉 Hoàn tất nạp dữ liệu Demo cho ReplyMind Chapter 6!");
+  // 6. Orders (4 đơn hàng mẫu phục vụ Gorgias Helpdesk & AI Tool Calling)
+  const ordersData = [
+    {
+      orderCode: "ORD-101",
+      trackingNumber: "GHN-8829101",
+      customerName: "Trần Thị Mai",
+      customerIdentifier: "mai.tran@gmail.com",
+      items: [{ name: "Sữa rửa mặt dịu nhẹ Lumina pH 5.5", qty: 1, price: 245000 }],
+      totalAmount: 245000,
+      status: OrderStatus.DELIVERED,
+      shippingNote: "Đã giao thành công lúc 10:15 hôm qua",
+    },
+    {
+      orderCode: "ORD-102",
+      trackingNumber: "GHN-8829456",
+      customerName: "Nguyễn Văn An",
+      customerIdentifier: "0912345678",
+      items: [
+        { name: "Serum Trị Mụn BHA 2% Lumina 30ml", qty: 1, price: 420000 },
+        { name: "Kem Dưỡng Phục Hồi B5", qty: 1, price: 320000 },
+      ],
+      totalAmount: 740000,
+      status: OrderStatus.SHIPPING,
+      shippingNote: "Đang giao trễ 4 ngày tại bưu cục Cầu Giấy, Hà Nội",
+    },
+    {
+      orderCode: "ORD-103",
+      trackingNumber: null,
+      customerName: "Khách Hàng Demo",
+      customerIdentifier: "customer@lumina.vn",
+      items: [{ name: "Kem Chống Nắng Phổ Rộng SPF50+ 50ml", qty: 2, price: 350000 }],
+      totalAmount: 700000,
+      status: OrderStatus.PENDING,
+      shippingNote: "Chờ xác nhận đóng gói tại kho TP.HCM",
+    },
+    {
+      orderCode: "ORD-104",
+      trackingNumber: "VTP-7731209",
+      customerName: "Khách Hàng Demo",
+      customerIdentifier: "customer@lumina.vn",
+      items: [{ name: "Serum Vitamin C 15% Sáng Da", qty: 1, price: 480000 }],
+      totalAmount: 480000,
+      status: OrderStatus.DELIVERED,
+      shippingNote: "Đã giao thành công cách đây 3 ngày",
+    },
+  ];
+
+  for (const ord of ordersData) {
+    await prisma.order.upsert({
+      where: { orderCode: ord.orderCode },
+      update: {
+        trackingNumber: ord.trackingNumber,
+        customerName: ord.customerName,
+        customerIdentifier: ord.customerIdentifier,
+        items: ord.items,
+        totalAmount: ord.totalAmount,
+        status: ord.status,
+        shippingNote: ord.shippingNote,
+      },
+      create: {
+        brandId: brand.id,
+        orderCode: ord.orderCode,
+        trackingNumber: ord.trackingNumber,
+        customerName: ord.customerName,
+        customerIdentifier: ord.customerIdentifier,
+        items: ord.items,
+        totalAmount: ord.totalAmount,
+        status: ord.status,
+        shippingNote: ord.shippingNote,
+      },
+    });
+  }
+
+  console.log(`✅ 4 Đơn hàng mẫu: ORD-101 (DELIVERED), ORD-102 (SHIPPING), ORD-103 (PENDING), ORD-104 (DELIVERED)`);
+  console.log("\n🎉 Hoàn tất nạp dữ liệu Demo nâng cấp cho ReplyMind Chapter 6!");
 }
 
 main()

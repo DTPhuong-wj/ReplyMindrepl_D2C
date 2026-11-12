@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { analyzeMessage } from "@/lib/ai-service";
 
+const requestSchema = z.object({ content: z.string().min(1) });
+
 export async function POST(req: NextRequest) {
-  try {
-    const { content } = await req.json();
-    if (!content) {
-      return NextResponse.json({ error: "content là bắt buộc" }, { status: 400 });
-    }
-    const result = await analyzeMessage(content);
-    return NextResponse.json(result);
-  } catch (error) {
-    console.error("[AI Analyze]", error);
-    return NextResponse.json({ error: "Lỗi phân tích AI" }, { status: 500 });
+  const input = requestSchema.safeParse(await req.json().catch(() => null));
+  if (!input.success) {
+    return NextResponse.json({ error: "content là bắt buộc" }, { status: 400 });
   }
+  return NextResponse.json(await analyzeMessage(input.data.content));
 }
 

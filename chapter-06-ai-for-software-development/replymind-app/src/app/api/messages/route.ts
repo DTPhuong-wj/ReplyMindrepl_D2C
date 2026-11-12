@@ -1,92 +1,52 @@
+import { MessageSender } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { analyzeMessage } from "@/lib/ai-service";
+import { createChatMessage } from "@/services/chat.service";
+import { messageAttachmentsSchema } from "@/types/chat";
+
+const conversationIdSchema = z.string().min(1);
+const messageSchema = z.object({
+  conversationId: conversationIdSchema,
+  content: z.string().min(1),
+  senderType: z.nativeEnum(MessageSender),
+  senderId: z.string().nullish(),
+  attachments: messageAttachmentsSchema.nullish(),
+});
 
 export async function GET(req: NextRequest) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const conversationId = searchParams.get("conversationId");
-    if (!conversationId) {
-      return NextResponse.json({ error: "conversationId là bắt buộc" }, { status: 400 });
-    }
+  const conversationId = conversationIdSchema.safeParse(req.nextUrl.searchParams.get("conversationId"));
+  if (!conversationId.success) {
+    return NextResponse.json({ error: "conversationId là bắt buộc" }, { status: 400 });
+  }
 
+  try {
     const messages = await prisma.message.findMany({
-      where: { conversationId },
+      where: { conversationId: conversationId.data },
       include: { sender: { select: { fullName: true, role: true } } },
       orderBy: { sentAt: "asc" },
     });
-
     return NextResponse.json(messages);
-  } catch (error) {
-    console.error("[Messages GET]", error);
+  } catch {
+    console.error("[Messages GET] Message lookup failed");
     return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const input = messageSchema.safeParse(await req.json().catch(() => null));
+  if (!input.success) {
+    return NextResponse.json({ error: "Thiếu thông tin bắt buộc hoặc dữ liệu không hợp lệ" }, { status: 400 });
+  }
+
   try {
-    const { conversationId, content, senderType, senderId } = await req.json();
-
-    if (!conversationId || !content || !senderType) {
-      return NextResponse.json({ error: "Thiếu thông tin bắt buộc" }, { status: 400 });
-    }
-
-    const conversation = await prisma.conversation.findUnique({ where: { id: conversationId } });
-    if (!conversation) {
+    const message = await createChatMessage(input.data);
+    if (!message) {
       return NextResponse.json({ error: "Hội thoại không tồn tại" }, { status: 404 });
     }
-
-    // Create the message
-    const message = await prisma.message.create({
-      data: {
-        conversationId,
-        brandId: conversation.brandId,
-        senderType,
-        senderId: senderId || null,
-        content,
-      },
-    });
-
-    // If customer message, run AI analysis (F02) and update DB before returning
-    let finalMessage = message;
-    if (senderType === "CUSTOMER") {
-      try {
-        const analysis = await analyzeMessage(content);
-        finalMessage = await prisma.message.update({
-          where: { id: message.id },
-          data: {
-            intent: analysis.intent as never,
-            sentiment: analysis.sentiment as never,
-            priority: analysis.priority as never,
-            confidence: analysis.confidence,
-            aiMetadata: { summary_reason: analysis.summaryReason },
-          },
-        });
-
-        await prisma.conversation.update({
-          where: { id: conversationId },
-          data: {
-            latestIntent: analysis.intent as never,
-            latestSentiment: analysis.sentiment as never,
-            priority: analysis.priority as never,
-            lastMessageAt: new Date(),
-            status: "OPEN",
-          },
-        });
-      } catch (err) {
-        console.error("[AI Analysis Update]", err);
-      }
-    } else {
-      await prisma.conversation.update({
-        where: { id: conversationId },
-        data: { lastMessageAt: new Date() },
-      });
-    }
-
-    return NextResponse.json(finalMessage, { status: 201 });
-  } catch (error) {
-    console.error("[Messages POST]", error);
+    return NextResponse.json(message, { status: 201 });
+  } catch {
+    console.error("[Messages POST] Message creation failed");
     return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
   }
 }
-
