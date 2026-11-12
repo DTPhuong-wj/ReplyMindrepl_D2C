@@ -62,12 +62,16 @@ replymind/src/
 │   ├── api/                          # HTTP Route Handlers (Controller Layer)
 │   │   ├── auth/                     # POST /api/auth/login, GET /api/auth/me
 │   │   ├── conversations/            # GET /api/conversations, POST /api/conversations/:id/messages
+│   │   │   └── [id]/sync/            # GET /api/conversations/:id/sync (Short-polling & SSE realtime sync)
 │   │   ├── ai/                       # POST /api/ai/classify, POST /api/ai/generate-reply, POST /api/ai/feedbacks
 │   │   ├── knowledge-base/           # GET, POST, PUT, DELETE /api/knowledge-base
 │   │   ├── brand-tones/              # GET, PUT /api/brand-tones
 │   │   └── dashboard/                # GET /api/dashboard/stats
-│   ├── (auth)/login/                 # Màn hình đăng nhập tài khoản
-│   └── (dashboard)/                  # Không gian làm việc
+│   ├── (customer)/                   # LUỒNG 1: Giao diện Khách hàng (Mobile-first Chat)
+│   │   ├── chat/                     # Khung chat tối giản gửi câu hỏi / khiếu nại
+│   │   └── customer/                 # Trang chọn thông tin khách mẫu / nhập danh tính
+│   ├── (auth)/login/                 # LUỒNG 2: Đăng nhập nhân viên (RBAC: Admin/Manager/Agent)
+│   └── (dashboard)/                  # Không gian làm việc CSKH (Desktop/Laptop)
 │       ├── workspace/                # Agent Workspace (Hộp thư, Chat Box, Copilot Sidebar)
 │       ├── knowledge-base/           # Quản trị bài viết chính sách
 │       ├── settings/brand-tone/      # Cấu hình văn phong thương hiệu
@@ -282,19 +286,80 @@ Hệ thống triển khai Stateless JWT Authentication theo **ADR-0002**.
 
 ---
 
-## 7. Yêu cầu Phi Chức Năng (Non-Functional Requirements - NFRs)
+## 7. Kiến Trúc Trình Diễn Đa Thiết Bị Qua Mạng Nội Bộ (LAN Realtime Demo Architecture)
+
+Để phục vụ trình diễn kiểm thử thực tế (Live Demo) giữa hai người dùng trên hai thiết bị độc lập trong cùng mạng nội bộ (Wi-Fi/LAN):
+- **Thiết bị 1 (Mobile Khách hàng)**: Sử dụng smartphone truy cập địa chỉ IP LAN (ví dụ: `http://192.168.1.15:3000/customer`).
+- **Thiết bị 2 (Laptop CSKH & Quản trị)**: Sử dụng máy tính bàn/laptop truy cập `http://localhost:3000/login` $\rightarrow$ `workspace`.
+
+```
++------------------------------------+          +------------------------------------+
+|     MOBILE CLIENT (KHÁCH HÀNG)     |          |       LAPTOP AGENT (CSKH)          |
+|  Route: /customer hoặc /chat       |          |  Route: /workspace & /dashboard    |
+|  - Giao diện tối giản Mobile-first |          |  - Bàn làm việc 3 cột hoàn chỉnh   |
+|  - Gửi thắc mắc / khiếu nại        |          |  - Xem AI phân loại F02 (URGENT)   |
+|  - Nhận tin phản hồi từ Agent      |          |  - Sinh phản hồi F04 + 1-Click Send|
++-----------------+------------------+          +-----------------+------------------+
+                  |                                               |
+                  | HTTP POST /api/conversations/:id/messages     |
+                  | Short-Polling GET /api/conversations/:id/sync |
+                  +-----------------------+-----------------------+
+                                          |
+                      +-------------------v-------------------+
+                      |      NEXT.JS 15 APP ROUTER            |
+                      |   (Chạy LAN: npm run dev -- -H 0.0.0.0) |
+                      +-------------------+-------------------+
+                                          |
+                              +-----------v-----------+
+                              |      MYSQL 8.0 DB     |
+                              |  Bảng: Conversations, |
+                              |  Messages, Feedbacks  |
+                              +-----------------------+
+```
+
+### 7.1. Phân Tách Hai Luồng Giao Diện Người Dùng (Dual Web UI Flows)
+1. **Luồng Khách Hàng (Customer Mobile Flow - `/customer` hoặc `/chat`)**:
+   - **Tối ưu Mobile-first**: Bố cục 1 cột tinh gọn, khung tin nhắn dạng bong bóng trò chuyện (Messenger/Zalo style), bàn phím ảo không che khuất ô nhập liệu.
+   - **Đăng nhập siêu nhẹ**: Cho phép khách hàng nhập nhanh Tên + Số điện thoại/Email (hoặc 1 chạm chọn tài khoản khách mẫu: *Nguyễn Văn An*, *Trần Thị Mai*).
+   - **Chức năng**: Gửi tin nhắn thắc mắc/khiếu nại thời gian thực, xem trạng thái "Đang kết nối nhân viên", nhận tin nhắn phản hồi chính thức từ Agent.
+2. **Luồng Quản Trị & Nhân Viên (Staff Workspace Flow - `/login` $\rightarrow$ `/workspace` & `/dashboard`)**:
+   - **Tối ưu Desktop/Laptop**: Bố cục 3 cột toàn màn hình (`100dvh`, thanh cuộn mảnh độc lập, không tràn viền).
+   - **Phân quyền RBAC**: Đăng nhập với tài khoản `ADMIN`, `MANAGER` hoặc `AGENT`.
+   - **Chức năng**:
+     + Nhận tin nhắn mới từ khách hàng qua cơ chế đồng bộ tức thì.
+     + AI tự động gán nhãn Ý định (Intent), Cảm xúc (Sentiment) và Độ khẩn cấp (`URGENT` / `HIGH`).
+     + Kích hoạt gợi ý AI Co-pilot F04 (trích dẫn điều khoản KB).
+     + Duyệt gửi phản hồi 1-chạm (**1-Click Send**) và đánh giá độ hữu ích (👍/👎 Feedback F06).
+
+### 7.2. Cơ Chế Đồng Bộ Tin Nhắn Thời Gian Thực Qua Mạng LAN
+Tuân thủ quyết định kiến trúc **ADR-0005**, hệ thống giải quyết bài toán đồng bộ hai chiều giữa Điện thoại và Laptop thông qua giải pháp **Smart Short-Polling kết hợp Server-Sent Events (SSE)** trên nền tảng Next.js HTTP Route Handlers:
+- **Nguyên lý hoạt động**:
+  1. Khi Khách hàng gửi tin nhắn từ điện thoại (`POST /api/conversations/:id/messages`), bản ghi được lưu ngay vào bảng `Messages` trên MySQL.
+  2. Phía Laptop CSKH duy trì chu kỳ Short-Polling nhẹ nhàng (mỗi $1.5 - 2.0$ giây) gọi `GET /api/conversations/:id/sync?since=<last_timestamp>`:
+     - Nếu không có tin mới: Trả về payload rỗng `[]` (thời gian xử lý DB $< 5$ms nhờ composite index `(conversation_id, sent_at)`).
+     - Nếu có tin mới: Trả về tin nhắn mới kèm nhãn phân tích AI để cập nhật giao diện chat box.
+  3. Khi Agent bấm **1-Click Send**, tin nhắn được lưu vào MySQL. Điện thoại của khách hàng nhận tin phản hồi ở chu kỳ polling tiếp theo ($< 1.5$s), tạo cảm giác trò chuyện trực tiếp mượt mà.
+- **Ưu điểm vượt trội khi chạy Demo trên mạng LAN**:
+  - Không cần cài đặt server Socket.io độc lập hay duy trì Redis pub/sub.
+  - Hoạt động 100% tin cậy trên mọi hạ tầng mạng Wi-Fi (không bị tường lửa hay proxy chặn cổng WebSocket).
+  - Khởi động cực kỳ đơn giản: Chỉ cần chạy `npm run dev -- -H 0.0.0.0` là cả phòng mạng LAN đều có thể kết nối thử nghiệm.
+
+---
+
+## 8. Yêu cầu Phi Chức Năng (Non-Functional Requirements - NFRs)
 
 | Tiêu Chí | Chỉ Tiêu Cam Kết (Target SLA) | Giải Pháp Kiến Trúc Đảm Bảo |
 | :--- | :--- | :--- |
 | **Độ trễ Gợi ý AI (AI Draft Latency)** | $\le 2.0$ giây (P95) | Sử dụng Gemini 2.0 Flash / GPT-4o-mini với prompt được tối ưu gọn gàng; context KB thu hẹp 2-3 bài liên quan nhất. |
 | **Tốc độ tải Hộp thư (Inbox Load Time)**| $\le 100$ ms | Composite index `(brand_id, priority, last_message_at DESC)` trên MySQL; phân trang 20 items/page. |
+| **Đồng bộ thời gian thực mạng LAN**| $\le 1.5 - 2.0$ giây | Smart Short-Polling / SSE qua Next.js Route Handler trên nền MySQL. |
 | **Tính khả dụng (Availability)** | $99.9\%$ Uptime ca trực | Triển khai Stateless Container trên môi trường Cloud có tự động khôi phục (Auto-healing). |
 | **Bảo mật Dữ liệu (Security & Isolation)** | 0% Rò rỉ Multi-tenant | Ép buộc lọc `brand_id` qua Prisma Extension, mã hóa mật khẩu bằng Argon2id, kiểm soát RBAC qua JWT. |
 | **Khả năng Mở rộng (Scalability)** | Hỗ trợ 200+ agents trực đồng thời / thương hiệu | Kiến trúc Modular Monolith tối ưu bộ nhớ, pooling kết nối MySQL qua Prisma Accelerate hoặc ProxyPool. |
 
 ---
 
-## 8. Danh mục Tài liệu & Sơ đồ Kèm theo
+## 9. Danh mục Tài liệu & Sơ đồ Kèm theo
 
 1. **Sơ đồ Ngữ cảnh Hệ thống**: `chapter-05-ai-for-software-design-architecture/design/system-context.mmd`
 2. **Mô hình Dữ liệu Quan hệ MySQL (ERD)**: `chapter-05-ai-for-software-design-architecture/design/data-model.mmd`
@@ -304,4 +369,5 @@ Hệ thống triển khai Stateless JWT Authentication theo **ADR-0002**.
    - `docs/decisions/ADR-0002.md`: Xác thực Stateless JWT & Phân quyền RBAC 3 cấp
    - `docs/decisions/ADR-0003.md`: Chiến lược Đa thuê bao Multi-tenant trên MySQL 8.0
    - `docs/decisions/ADR-0004.md`: Nguyên tắc Điều phối AI Co-pilot & Structured Outputs
+   - `docs/decisions/ADR-0005.md`: Cơ chế Đồng bộ Thời gian thực qua Mạng LAN & Phân tách Hai Luồng Giao diện (Customer Mobile vs Agent Desktop)
 

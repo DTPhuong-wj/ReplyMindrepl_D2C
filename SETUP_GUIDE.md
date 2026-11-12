@@ -3,8 +3,8 @@
 <!-- ==============================================================================
 TÀI LIỆU HƯỚNG DẪN TRIỂN KHAI & CÀI ĐẶT
 Dự án: ReplyMind - AI Co-pilot for D2C Customer Support
-Phiên bản: 1.0.0
-Ngày cập nhật: 2026-11-10
+Phiên bản: 2.0.0
+Ngày cập nhật: 2026-11-30
 ============================================================================== -->
 
 Tài liệu này cung cấp hướng dẫn từng bước để thiết lập môi trường, cấu hình biến môi trường, cài đặt các gói phụ thuộc và khởi chạy ứng dụng **ReplyMind** trên máy tính cá nhân phục vụ học tập, phát triển và thử nghiệm.
@@ -152,10 +152,6 @@ Truy cập: 👉 **[http://localhost:5555](http://localhost:5555)**
 Tại đây bạn có thể duyệt qua bảng `brands`, `users`, `conversations`, `messages`, `knowledge_base`, `brand_tones`, `ai_feedbacks` một cách trực quan.
 
 > **Mẹo linh hoạt**: Nếu bạn đang trong môi trường chưa cài đặt MySQL, ứng dụng vẫn có tầng dự phòng **Mock Data D2C** (`src/services/db/mock-data.ts`) tự động hoạt động mượt mà cho giao diện Prototype và các bài kiểm thử tự động!
-```
-Truy cập: 👉 **[http://localhost:5555](http://localhost:5555)**
-
-> **Mẹo linh hoạt**: Nếu bạn đang trong môi trường không cài đặt MySQL, ứng dụng vẫn có tầng dự phòng **Mock Data D2C** (`src/services/db/mock-data.ts`) tự động hoạt động hoàn hảo cho giao diện Prototype và các bài kiểm thử!
 
 ---
 
@@ -224,17 +220,195 @@ Hệ thống tài liệu thiết kế kiến trúc và hợp đồng API của R
   1. Mở mục Extensions (`Ctrl + Shift + X`), tìm và cài đặt:
      - **Swagger Viewer** (của *Arjun*) HOẶC **OpenAPI (Swagger) Editor** (của *42Crunch*).
   2. Mở tệp `openapi.yaml`.
-  3. Nhấn tổ hợp phím `Shift + Alt + E` (hoặc mở Command Palette `Ctrl + Shift + P` $\rightarrow$ gõ `Swagger: Open Preview to the Side`).
+  3. Nhấn tổ hợp phím `Shift + Alt + E` (hoặc mở Command Palette `Ctrl + Shift + P` → gõ `Swagger: Open Preview to the Side`).
   4. Toàn bộ tài liệu API tương tác với giao diện Swagger UI chuyên nghiệp (các nhóm endpoint Auth, Conversations, AI Co-pilot F02/F04, KB, Tone, Feedback, Dashboard) sẽ hiển thị trực quan.
 
 - **Cách 2: Sử dụng Swagger Editor trên Trình Duyệt Web**:
   1. Truy cập: 👉 **[https://editor.swagger.io/](https://editor.swagger.io/)**
-  2. Nhấp vào menu **File** $\rightarrow$ **Import file** $\rightarrow$ Chọn tệp `chapter-05-ai-for-software-design-architecture/design/openapi.yaml` (hoặc dán trực tiếp nội dung YAML).
+  2. Nhấp vào menu **File** → **Import file** → Chọn tệp `chapter-05-ai-for-software-design-architecture/design/openapi.yaml` (hoặc dán trực tiếp nội dung YAML).
   3. Giao diện Swagger UI bên phải sẽ tự động kiểm tra cú pháp và hiển thị đầy đủ tài liệu API phục vụ việc chụp ảnh minh chứng (`03-openapi-swagger-preview.png`).
 
 ---
 
-## 8. Cấu Trúc Các Thư Mục Quan Trọng
+## 8. Chương 6 — Hướng Dẫn Chạy Code & Demo LAN (ReplyMind App)
+
+Chương 6 triển khai ứng dụng **ReplyMind Full-stack chạy thực tế** tại `chapter-06-ai-for-software-development/replymind-app/` với giao diện SaaS 3-cột cho nhân viên (laptop) và giao diện chat mobile-first cho khách hàng (điện thoại), đồng bộ thời gian thực qua MySQL 8.0 và mạng LAN cục bộ.
+
+### 8.0. Tóm Tắt Lệnh Chạy Nhanh (Quick Start)
+
+Nếu bạn đã cài sẵn MySQL và tạo database `replymind_db`, chỉ cần chạy các lệnh sau:
+
+**Windows (PowerShell):**
+```powershell
+cd chapter-06-ai-for-software-development/replymind-app
+npm install
+Copy-Item .env.example .env
+# Mở .env để kiểm tra DATABASE_URL và điền OPENAI_API_KEY hoặc GEMINI_API_KEY (tùy chọn)
+npx prisma generate
+npx prisma db push
+npx tsx prisma/seed.ts
+npm run dev
+```
+
+**macOS / Linux (Bash):**
+```bash
+cd chapter-06-ai-for-software-development/replymind-app
+npm install
+cp .env.example .env
+npx prisma generate && npx prisma db push
+npx tsx prisma/seed.ts
+npm run dev
+```
+
+> **Chế độ Production (tùy chọn kiểm tra build):**
+> ```bash
+> npm run build
+> npm run start
+> ```
+
+---
+
+### 8.1. Cài Đặt Thư Viện Phụ Thuộc
+
+```bash
+# Di chuyển vào thư mục ứng dụng Chương 6
+cd chapter-06-ai-for-software-development/replymind-app
+
+# Cài đặt các thư viện phụ thuộc (Next.js 14, Prisma, Tailwind, bcryptjs, zod...)
+npm install
+```
+
+### 8.2. Cấu Hình Biến Môi Trường (`.env`)
+
+Tạo tệp `.env` từ tệp mẫu `.env.example`:
+
+- **Windows (PowerShell):** `Copy-Item .env.example .env`
+- **macOS / Linux:** `cp .env.example .env`
+
+Mở tệp `.env` và điền các giá trị phù hợp với máy của bạn:
+
+```env
+# ═══ CƠ SỞ DỮ LIỆU MySQL 8.0 ═══
+# Nếu dùng Docker (theo mục 4.1):
+DATABASE_URL="mysql://root:RootPassword@123@localhost:3306/replymind_db"
+# Nếu dùng MySQL cục bộ (XAMPP, Laragon) không có mật khẩu root:
+# DATABASE_URL="mysql://root:@localhost:3306/replymind_db"
+
+# ═══ KHÓA API AI (Hệ thống ưu tiên OpenAI -> Gemini -> Mock fallback) ═══
+# OpenAI (dùng model gpt-4o-mini)
+OPENAI_API_KEY="sk-..."
+
+# Google Gemini (dùng model gemini-1.5-flash nếu không có OPENAI_API_KEY)
+GEMINI_API_KEY="AIzaSy..."
+
+DEFAULT_LLM_PROVIDER="openai"
+JWT_SECRET="replymind-demo-secret-change-in-production"
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
+```
+
+> **Lưu ý**: Nếu chưa điền `OPENAI_API_KEY` hay `GEMINI_API_KEY` (hoặc để trống), hệ thống (`src/lib/llm-client.ts`) tự động dùng **Mock AI fallback** để mọi chức năng giao diện và API vẫn chạy mượt mà phục vụ demo.
+
+### 8.3. Khởi Tạo Cơ Sở Dữ Liệu & Nạp Dữ Liệu Demo
+
+Đảm bảo MySQL đang chạy và đã có database `replymind_db`, sau đó thực thi:
+
+```bash
+# Sinh Prisma Client & Đẩy schema lên MySQL (tạo 7 bảng tự động)
+npx prisma generate
+npx prisma db push
+
+# Nạp dữ liệu Demo D2C "Lumina Skincare"
+# (1 Brand, 4 Users gồm Admin/Manager/Agent/Customer, 1 BrandTone, 4 bài KB, 2 Hội thoại mẫu)
+npx tsx prisma/seed.ts
+```
+
+*(Hoặc dùng script rút gọn trong `package.json`: `npm run db:generate`, `npm run db:push`, `npm run db:seed`).*
+
+> **Mẹo**: Kiểm tra dữ liệu đã nạp bằng `npx prisma studio` (hoặc `npm run db:studio`) → Truy cập `http://localhost:5555` để xem trực quan các bảng.
+
+### 8.4. Khởi Chạy Máy Chủ Phát Triển (LAN Mode)
+
+```bash
+# Khởi chạy server lắng nghe trên 0.0.0.0:3000 (cho phép thiết bị trong LAN truy cập)
+npm run dev
+```
+
+Lệnh `npm run dev` trong `replymind-app/package.json` đã được cấu hình sẵn `next dev -H 0.0.0.0`, cho phép **laptop và điện thoại cùng mạng Wi-Fi** truy cập đồng thời.
+
+### 8.5. Tìm Địa Chỉ IP LAN
+
+Mở Terminal / PowerShell trên laptop và chạy:
+
+**Windows:**
+```powershell
+ipconfig
+```
+Tìm dòng **IPv4 Address** trong mục **Wireless LAN adapter Wi-Fi** (ví dụ: `192.168.1.105`).
+
+**macOS / Linux:**
+```bash
+ifconfig | grep "inet " | grep -v 127.0.0.1
+```
+
+### 8.6. Danh Sách Tài Khoản Demo & Truy Cập Trên Hai Thiết Bị
+
+Trang `/login` có sẵn **4 nút chọn nhanh tài khoản Demo** (mật khẩu mặc định đều là `demo123`):
+
+| Vai trò | Email | Mật khẩu | Điều hướng sau đăng nhập |
+|---------|-------|----------|--------------------------|
+| **Admin** | `admin@lumina.vn` | `demo123` | `/workspace` |
+| **Manager** | `manager@lumina.vn` | `demo123` | `/workspace` |
+| **Agent** | `agent@lumina.vn` | `demo123` | `/workspace` |
+| **Customer** | `customer@lumina.vn` | `demo123` | `/customer` |
+
+#### 🖥️ Trên Laptop (Nhân viên CSKH)
+
+1. Mở trình duyệt Chrome/Edge.
+2. Truy cập: 👉 **http://localhost:3000/login**
+3. Nhấn chọn nhanh **Admin**, **Manager**, hoặc **Agent** để đăng nhập vào **`/workspace`**.
+4. Giao diện SaaS 3 cột hiển thị đầy đủ:
+   - **Cột trái**: Danh sách hội thoại (lọc Tất cả / Đang mở / 🔥 Khẩn, nổi bật badge `URGENT`).
+   - **Cột giữa**: Khung chat thời gian thực (tự làm mới mỗi 2 giây) + ô nhập phản hồi thủ công.
+   - **Cột phải**: AI Co-pilot (Phân tích Intent/Sentiment/Priority, nút **"✨ Gợi ý câu trả lời AI (F04)"**, **"📤 1-Click Gửi"**, và đánh giá **👍 Hữu ích / 👎 Không hữu ích**).
+
+#### 📱 Trên Điện Thoại (Khách Hàng D2C)
+
+1. Đảm bảo điện thoại **kết nối cùng mạng Wi-Fi** với laptop.
+2. Mở trình duyệt Safari/Chrome trên điện thoại.
+3. Truy cập: 👉 **http://[LAN_IP]:3000/customer** (ví dụ: `http://192.168.1.105:3000/customer`).
+   *(Hoặc vào `/login` trên điện thoại và bấm nút **🛒 Khách hàng**).*
+4. Nhập tên khách hàng (nếu chưa đăng nhập) → Bắt đầu chat.
+5. Gửi tin nhắn → Tin nhắn lưu vào MySQL, tự động phân tích AI (F02) và xuất hiện trên laptop; phản hồi từ laptop sẽ hiển thị lại trên điện thoại sau mỗi **1.5 giây** (short-polling).
+
+### 8.7. Luồng Demo Hoàn Chỉnh
+
+```
+📱 Khách hàng (Phone)                    🖥️ Nhân viên (Laptop)
+─────────────────────                    ─────────────────────
+1. Mở /customer (nhập tên hoặc           1. Mở /login → chọn Demo Agent
+   đăng nhập customer@lumina.vn)         2. Vào /workspace (3 cột)
+2. Gửi: "Tôi muốn đổi trả                3. Thấy tin nhắn mới (polling 2s)
+   sản phẩm serum vitamin C"                + AI tự phân tích Intent/Sentiment/Priority (F02)
+                                         4. Nhấn "✨ Gợi ý câu trả lời AI (F04)"
+                                            → Bản nháp + trích dẫn KB + Brand Tone
+                                         5. Nhấn "📤 1-Click Gửi" (hoặc chỉnh sửa rồi gửi)
+3. Nhận phản hồi sau 1.5s polling
+                                         6. Nhấn 👍 Hữu ích / 👎 Không hữu ích (F06)
+```
+
+### 8.8. Các Trang Quản Trị Khác Trong Ứng Dụng
+
+| Trang | URL | Mô tả |
+|-------|-----|--------|
+| **Đăng nhập** | `http://localhost:3000/login` | Đăng nhập & nút Demo 1-click |
+| **Workspace** | `http://localhost:3000/workspace` | Bàn làm việc CSKH 3 cột + AI Co-pilot |
+| **Customer Chat** | `http://localhost:3000/customer` | Giao diện chat mobile cho khách hàng |
+| **Knowledge Base** | `http://localhost:3000/kb` | Quản lý & thêm mới bài viết chính sách |
+| **Dashboard** | `http://localhost:3000/dashboard` | Thống kê hội thoại, phân bố Intent/Sentiment, tỷ lệ AI hữu ích |
+
+---
+
+## 9. Cấu Trúc Các Thư Mục Quan Trọng
 
 - `src/components/agent/`: Bàn làm việc của nhân viên CSKH (Hộp thư, Khung chat, Phân tích AI, Nút 1-Click).
 - `src/components/knowledge-base/`: Giao diện quản lý bài viết chính sách và FAQ.
@@ -243,13 +417,14 @@ Hệ thống tài liệu thiết kế kiến trúc và hợp đồng API của R
 - `src/services/ai/`: Bộ điều phối AI (Gemini Client, Context Builder, RAG search, Intent Classifier).
 - `src/services/db/`: Tầng truy xuất CSDL Prisma kèm Mock Data D2C dự phòng.
 - `chapter-05-ai-for-software-design-architecture/`: Bộ tài liệu thiết kế kiến trúc, quyết định ADRs, sơ đồ Mermaid và đặc tả OpenAPI.
+- `chapter-06-ai-for-software-development/`: Mã nguồn triển khai thực tế ứng dụng ReplyMind (Chương 6).
 - `prompts/`: Kho lưu trữ quản lý phiên bản các câu lệnh hệ thống.
 
 ---
 
-## 9. Xử Lý Sự Cố Thường Gặp (Troubleshooting)
+## 10. Xử Lý Sự Cố Thường Gặp (Troubleshooting)
 
-### 8.1. Lỗi `EPERM: operation not permitted` (Khóa tệp trên Windows)
+### 10.1. Lỗi `EPERM: operation not permitted` (Khóa tệp trên Windows)
 - **Triệu chứng**: `npm error code EPERM`, không thể xóa hoặc ghi đè thư mục `node_modules` (như `fast-glob`, `next`).
 - **Nguyên nhân**: Hệ điều hành Windows, phần mềm diệt virus (Windows Defender) hoặc IDE (VS Code) đang giữ khóa độc quyền (file lock) đối với các tệp tin trong `node_modules`.
 - **Cách khắc phục triệt để**:
@@ -264,7 +439,7 @@ Hệ thống tài liệu thiết kế kiến trúc và hợp đồng API của R
      ```
   3. Cài đặt lại với quyền Admin hoặc chạy PowerShell/Terminal ở chế độ thông thường sau khi đã giải phóng khóa tệp.
 
-### 8.2. Lỗi `ECONNRESET` / Thất bại tại `node scripts/postinstall.js` của `@prisma/engines`
+### 10.2. Lỗi `ECONNRESET` / Thất bại tại `node scripts/postinstall.js` của `@prisma/engines`
 - **Triệu chứng**: Quá trình cài đặt bị treo hoặc văng lỗi `Error: aborted`, `ECONNRESET` khi đang tải binary Prisma (`query-engine-windows.exe`).
 - **Nguyên nhân**: Mạng internet chập chờn hoặc tường lửa/proxy ngắt kết nối giữa chừng khi tải tệp binary dung lượng lớn (> 40MB) từ CDN GitHub của Prisma.
 - **Cách khắc phục**:
@@ -279,19 +454,19 @@ Hệ thống tài liệu thiết kế kiến trúc và hợp đồng API của R
      npx prisma generate
      ```
 
-### 8.3. Lỗi `GEMINI_API_KEY is not defined`
+### 10.3. Lỗi `GEMINI_API_KEY is not defined`
 - Kiểm tra tệp `.env.local` đã có giá trị `GEMINI_API_KEY` hợp lệ chưa và khởi động lại máy chủ `npm run dev`.
 
-### 8.4. Lỗi kết nối PostgreSQL
+### 10.4. Lỗi kết nối PostgreSQL
 - Nếu không có PostgreSQL cục bộ, hệ thống tự động kích hoạt chế độ **Mock Data D2C** dự phòng (`src/services/db/mock-data.ts`), giao diện vẫn tải đầy đủ 4 cuộc hội thoại mẫu và 5 bài viết chính sách để kiểm thử bình thường.
 
-### 8.5. Cổng 3000 bị chiếm dụng (Port in use)
+### 10.5. Cổng 3000 bị chiếm dụng (Port in use)
 - Chạy với cổng khác: `PORT=3001 npm run dev` hoặc tắt tiến trình chiếm cổng:
   ```powershell
   Get-Process -Id (Get-NetTCPConnection -LocalPort 3000).OwningProcess | Stop-Process -Force
   ```
 
-### 8.6. Lỗi Xung Đột ES Module (ESM) Khi Chạy `npx prisma db seed` với `ts-node`
+### 10.6. Lỗi Xung Đột ES Module (ESM) Khi Chạy `npx prisma db seed` với `ts-node`
 - **Triệu chứng**:
   - `TypeError [ERR_UNKNOWN_FILE_EXTENSION]: Unknown file extension ".ts" for prisma/seed.ts`
   - Hoặc `SyntaxError: Cannot use import statement outside a module`
@@ -317,4 +492,19 @@ Hệ thống tài liệu thiết kế kiến trúc và hợp đồng API của R
        ```
      *(Lệnh tương đương: `node --experimental-strip-types prisma/seed.ts`).*
 
-
+### 10.7. Điện Thoại Không Truy Cập Được Địa Chỉ LAN (Chương 6)
+- **Triệu chứng**: Trình duyệt điện thoại hiển thị "Không thể truy cập trang web" khi mở `http://192.168.x.x:3000/customer`.
+- **Nguyên nhân**: Windows Firewall chặn kết nối đến cổng 3000 từ thiết bị khác trong mạng LAN.
+- **Cách khắc phục**:
+  1. Đảm bảo laptop và điện thoại **kết nối cùng mạng WiFi** (cùng router/access point).
+  2. Kiểm tra IP LAN bằng `ipconfig` → Tìm địa chỉ IPv4 trong mục **Wi-Fi**.
+  3. Tạm thời tắt Windows Firewall cho mạng Private:
+     ```powershell
+     Set-NetFirewallProfile -Profile Private -Enabled False
+     ```
+     *(Hoặc thêm rule cho phép cổng 3000):*
+     ```powershell
+     New-NetFirewallRule -DisplayName "ReplyMind LAN Demo" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow
+     ```
+  4. Thử ping từ điện thoại tới laptop (nếu hỗ trợ) để xác nhận kết nối mạng.
+  5. Nếu dùng VPN, tạm thời ngắt VPN vì nó có thể chuyển hướng traffic ra khỏi mạng LAN cục bộ.
