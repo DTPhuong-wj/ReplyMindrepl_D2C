@@ -1,147 +1,67 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowRight, Headphones } from "lucide-react";
+import { apiJson } from "@/types/chat";
 
-const DEMO_ACCOUNTS = [
-  { label: "🛡️ Admin", email: "admin@lumina.vn", password: "demo123", desc: "Quản trị viên hệ thống", color: "from-red-500 to-red-600" },
-  { label: "👔 Manager", email: "manager@lumina.vn", password: "demo123", desc: "Trưởng nhóm CSKH", color: "from-amber-500 to-amber-600" },
-  { label: "💬 Agent", email: "agent@lumina.vn", password: "demo123", desc: "Nhân viên hỗ trợ", color: "from-green-500 to-green-600" },
-  { label: "🛒 Khách hàng", email: "customer@lumina.vn", password: "demo123", desc: "Khách hàng demo", color: "from-purple-500 to-purple-600" },
-];
+const demo = [
+  { id: "admin", label: "Quản trị viên" },
+  { id: "manager", label: "Trưởng nhóm" },
+  { id: "agent", label: "Nhân viên" },
+  { id: "customer", label: "Khách hàng" },
+] as const;
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [showDemo, setShowDemo] = useState(false);
 
-  async function handleLogin(e?: React.FormEvent) {
-    e?.preventDefault();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/me", { signal: controller.signal, cache: "no-store" })
+      .then((response) => { if (!controller.signal.aborted) setShowDemo(response.headers.get("X-ReplyMind-Demo") === "true"); })
+      .catch(() => { if (!controller.signal.aborted) setShowDemo(false); });
+    return () => controller.abort();
+  }, []);
+
+  async function login(body: { email: string; password: string } | { demo: typeof demo[number]["id"] }) {
+    setBusy(true);
     setError("");
-    setLoading(true);
-
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Đăng nhập thất bại");
-        setLoading(false);
-        return;
-      }
-
-      const role = data.user?.role;
-      if (role === "CUSTOMER") {
-        router.push("/customer");
-      } else {
-        router.push("/workspace");
-      }
-    } catch {
-      setError("Lỗi kết nối server");
-      setLoading(false);
-    }
+      const result = await apiJson<{ user: { role: string } }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) });
+      router.replace(result.user.role === "CUSTOMER" ? "/store" : "/admin");
+    } catch (err) { setError(err instanceof Error ? err.message : "Không thể đăng nhập."); setBusy(false); }
   }
 
-  function handleDemoLogin(account: (typeof DEMO_ACCOUNTS)[0]) {
-    setEmail(account.email);
-    setPassword(account.password);
-    setError("");
-    setLoading(true);
-
-    fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: account.email, password: account.password }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          const role = data.user?.role;
-          router.push(role === "CUSTOMER" ? "/customer" : "/workspace");
-        } else {
-          setError(data.error || "Đăng nhập thất bại");
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        setError("Lỗi kết nối server");
-        setLoading(false);
-      });
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    void login({ email: String(fields.get("email") ?? ""), password: String(fields.get("password") ?? "") });
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-brand-600 via-brand-700 to-indigo-800 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2">🤖 ReplyMind</h1>
-          <p className="text-brand-200 text-lg">AI Co-pilot Chăm Sóc Khách Hàng</p>
-        </div>
-
-        {/* Login Card */}
-        <div className="bg-white rounded-2xl shadow-2xl p-8">
-          <h2 className="text-xl font-semibold text-gray-800 mb-6 text-center">Đăng nhập</h2>
-
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">{error}</div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field"
-                placeholder="your@email.com"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Mật khẩu</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input-field"
-                placeholder="••••••"
-                required
-              />
-            </div>
-            <button type="submit" disabled={loading} className="w-full btn-primary py-3 text-lg">
-              {loading ? "Đang đăng nhập..." : "Đăng nhập"}
-            </button>
-          </form>
-
-          {/* Demo Accounts */}
-          <div className="mt-6 pt-6 border-t border-gray-200">
-            <p className="text-sm text-gray-500 text-center mb-4">⚡ Đăng nhập nhanh với tài khoản Demo</p>
-            <div className="grid grid-cols-2 gap-3">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button
-                  key={account.email}
-                  onClick={() => handleDemoLogin(account)}
-                  disabled={loading}
-                  className={`bg-gradient-to-r ${account.color} text-white rounded-xl p-3 text-left hover:shadow-lg transition-all duration-200 hover:scale-[1.02] disabled:opacity-50`}
-                >
-                  <div className="text-sm font-bold">{account.label}</div>
-                  <div className="text-xs opacity-90 mt-1">{account.desc}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <p className="text-center text-brand-200 text-xs mt-6">Chương 6: AI for Software Development • ReplyMind v1.0</p>
+  return <main className="grid min-h-screen place-items-center bg-[#F8FAFC] px-4 py-10">
+    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="mb-7 flex items-center gap-3">
+        <span className="grid size-11 place-items-center rounded-xl bg-[#243766] text-white"><Headphones size={23} /></span>
+        <div><p className="text-xs font-semibold text-slate-500">ReplyMind</p><h1 className="text-xl font-semibold tracking-tight">Đăng nhập</h1></div>
       </div>
+      {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      <form onSubmit={submit} className="space-y-4">
+        <label className="block text-sm font-medium">Email<input name="email" type="email" autoComplete="username" required className="desk-input mt-1.5 w-full" /></label>
+        <label className="block text-sm font-medium">Mật khẩu<input name="password" type="password" autoComplete="current-password" required className="desk-input mt-1.5 w-full" /></label>
+        <button type="submit" disabled={busy} className="desk-primary min-h-10 w-full">{busy ? "Đang đăng nhập…" : "Đăng nhập"} <ArrowRight size={14} /></button>
+      </form>
+      {showDemo && <section className="mt-6 border-t border-slate-200 pt-5">
+        <h2 className="mb-3 text-sm font-semibold text-slate-700">Đăng nhập nhanh · Demo</h2>
+        <div className="grid grid-cols-2 gap-2">
+          {demo.map((account) => <button type="button" key={account.id} disabled={busy} onClick={() => login({ demo: account.id })} className="desk-button">{account.label}</button>)}
+        </div>
+      </section>}
+      <Link href="/store" className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-indigo-800 hover:underline">Mở cửa hàng Lumina <ArrowRight size={13} /></Link>
     </div>
-  );
+  </main>;
 }
 

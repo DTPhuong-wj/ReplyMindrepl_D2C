@@ -7,6 +7,8 @@ export const orderItemSchema = z.object({
   price: z.number(),
 });
 
+export const shippingAddressSchema = z.string().trim().min(8).max(255).regex(/^[^\r\n<>]+$/);
+
 const orderCardSchema = z.object({
   id: z.string(),
   orderCode: z.string(),
@@ -16,6 +18,8 @@ const orderCardSchema = z.object({
   totalAmount: z.number(),
   status: z.string(),
   shippingNote: z.string().nullable(),
+  shippingAddress: z.string().nullish(),
+  refundRequested: z.boolean().optional(),
 });
 
 export type OrderCardData = z.infer<typeof orderCardSchema>;
@@ -23,6 +27,7 @@ export type OrderCardData = z.infer<typeof orderCardSchema>;
 export const messageAttachmentsSchema = z.object({
   orderCard: orderCardSchema.nullish(),
   citations: z.array(z.string()).optional(),
+  toolUsed: z.enum(["lookup_order", "update_shipping_address"]).optional(),
 });
 
 export interface ChatMessage {
@@ -39,4 +44,50 @@ export interface ReplyDraft {
   citations: string[];
   suggestedAction: string;
   orderCard?: OrderCardData | null;
+}
+
+export type TicketStatus = "BOT_ACTIVE" | "HUMAN_NEEDED" | "CLOSED";
+
+export interface Ticket {
+  id: string;
+  customerName: string;
+  channel: string;
+  status: TicketStatus;
+  priority: string;
+  latestIntent: string | null;
+  latestSentiment: string | null;
+  aiSummary: string | null;
+  lastMessagePreview: string;
+  lastMessageAt: string;
+}
+
+export interface CustomerContext {
+  name: string;
+  email: string | null;
+  phone: string | null;
+  tier: "STANDARD" | "VIP";
+  totalSpent: number;
+  orders: OrderCardData[];
+}
+
+export const DEMO_CUSTOMERS = [
+  { id: "customer", name: "Khách Hàng Demo", detail: "Đơn chờ xác nhận · #ORD-1024" },
+  { id: "an", name: "Nguyễn Văn An", detail: "Đơn giao trễ · #ORD-102" },
+  { id: "mai", name: "Trần Thị Mai", detail: "Đơn đã giao · #ORD-101" },
+] as const;
+
+export const money = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
+
+export async function apiJson<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    cache: "no-store",
+    ...options,
+    headers: { ...(options?.body ? { "Content-Type": "application/json" } : {}), ...options?.headers },
+  });
+  const data: unknown = await response.json();
+  if (!response.ok) {
+    const error = z.object({ error: z.string() }).safeParse(data);
+    throw new Error(error.success ? error.data.error : "Máy chủ không thể xử lý yêu cầu.");
+  }
+  return data as T;
 }

@@ -8,7 +8,7 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 export async function callLLM(
   systemPrompt: string,
   userMessage: string
-): Promise<string> {
+): Promise<string | null> {
   try {
     if (OPENAI_API_KEY) {
       return await callOpenAI(systemPrompt, userMessage);
@@ -18,19 +18,20 @@ export async function callLLM(
       return await callGemini(systemPrompt, userMessage);
     }
 
-    return getMockFallback();
+    return null;
   } catch {
     console.warn("[LLM Client] Provider request failed; using fallback");
-    return getMockFallback();
+    return null;
   }
 }
 
 async function callOpenAI(
   systemPrompt: string,
   userMessage: string
-): Promise<string> {
+): Promise<string | null> {
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(6000),
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${OPENAI_API_KEY}`,
@@ -52,17 +53,18 @@ async function callOpenAI(
   }
 
   const data = await response.json();
-  return data.choices?.[0]?.message?.content?.trim() ?? getMockFallback();
+  return data.choices?.[0]?.message?.content?.trim() ?? null;
 }
 
 async function callGemini(
   systemPrompt: string,
   userMessage: string
-): Promise<string> {
+): Promise<string | null> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
 
   const response = await fetch(url, {
     method: "POST",
+    signal: AbortSignal.timeout(6000),
     headers: {
       "Content-Type": "application/json",
     },
@@ -89,20 +91,6 @@ async function callGemini(
 
   const data = await response.json();
   return (
-    data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? getMockFallback()
+    data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null
   );
-}
-
-function getMockFallback(): string {
-  return JSON.stringify({
-    intent: "OTHER",
-    sentiment: "NEUTRAL",
-    priority: "MEDIUM",
-    confidence_score: 0.5,
-    summary_reason: "Phân tích demo (không có API key)",
-    draft_reply:
-      "Cảm ơn bạn đã liên hệ! Chúng tôi đã ghi nhận yêu cầu và sẽ phản hồi sớm nhất có thể.",
-    citations: [],
-    suggested_action: "REPLY",
-  });
 }

@@ -1,22 +1,17 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { getStaffSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const user = await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần phiên nhân viên." }, { status: 401 });
+  const brand = { id: user.brandId };
   try {
-    const brand = await prisma.brand.findFirst();
-    if (!brand) {
-      return NextResponse.json({
-        totalConversations: 0, openConversations: 0, totalMessages: 0,
-        feedbackStats: { helpful: 0, notHelpful: 0, total: 0, helpfulRate: 0 },
-        intentDistribution: [], sentimentDistribution: [],
-      });
-    }
-
     const [totalConversations, openConversations, totalMessages, helpfulCount, notHelpfulCount] = await Promise.all([
       prisma.conversation.count({ where: { brandId: brand.id } }),
-      prisma.conversation.count({ where: { brandId: brand.id, status: "OPEN" } }),
+      prisma.conversation.count({ where: { brandId: brand.id, status: { notIn: ["CLOSED", "RESOLVED"] } } }),
       prisma.message.count({ where: { brandId: brand.id } }),
       prisma.aIFeedback.count({ where: { brandId: brand.id, rating: "HELPFUL" } }),
       prisma.aIFeedback.count({ where: { brandId: brand.id, rating: "NOT_HELPFUL" } }),
@@ -49,8 +44,8 @@ export async function GET() {
       intentDistribution,
       sentimentDistribution,
     });
-  } catch (error) {
-    console.error("[Dashboard Stats]", error);
+  } catch {
+    console.error("[Dashboard Stats] Lookup failed");
     return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
   }
 }

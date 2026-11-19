@@ -1,52 +1,53 @@
-import { MessageSender } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { conversationScope, getCustomerSession, getStaffSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { createChatMessage } from "@/services/chat.service";
 import { messageAttachmentsSchema } from "@/types/chat";
 
-const conversationIdSchema = z.string().min(1);
+const conversationIdSchema = z.string().min(1).max(36);
 const messageSchema = z.object({
   conversationId: conversationIdSchema,
-  content: z.string().min(1),
-  senderType: z.nativeEnum(MessageSender),
-  senderId: z.string().nullish(),
+  content: z.string().trim().min(1).max(5000),
+  senderType: z.enum(["CUSTOMER", "AGENT", "AI_REPLY"]),
   attachments: messageAttachmentsSchema.nullish(),
 });
 
 export async function GET(req: NextRequest) {
   const conversationId = conversationIdSchema.safeParse(req.nextUrl.searchParams.get("conversationId"));
-  if (!conversationId.success) {
-    return NextResponse.json({ error: "conversationId là bắt buộc" }, { status: 400 });
-  }
+  if (!conversationId.success) return NextResponse.json({ error: "Cần mã hội thoại." }, { status: 400 });
+  const user = req.nextUrl.searchParams.get("audience") === "customer" ? await getCustomerSession() : await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần đăng nhập." }, { status: 401 });
 
   try {
-    const messages = await prisma.message.findMany({
-      where: { conversationId: conversationId.data },
-      include: { sender: { select: { fullName: true, role: true } } },
-      orderBy: { sentAt: "asc" },
+    const conversation = await prisma.conversation.findFirst({
+      where: { id: conversationId.data, ...conversationScope(user) },
+      select: { status: true },
     });
-    return NextResponse.json(messages);
+    if (!conversation) return NextResponse.json({ error: "Không tìm thấy hội thoại." }, { status: 404 });
+    const messages = await prisma.message.findMany({
+      where: { conversationId: conversationId.data, brandId: user.brandId, ...(user.role === "CUSTOMER" ? { senderType: { not: "AI_DRAFT" } } : {}) },
+      select: { id: true, content: true, senderType: true, sentAt: true, attachments: true, sender: { select: { fullName: true } } },
+      orderBy: [{ sentAt: "asc" }, { id: "asc" }],
+    });
+    return NextResponse.json(messages, { headers: { "X-ReplyMind-Ticket-Closed": String(["CLOSED", "RESOLVED"].includes(conversation.status)) } });
   } catch {
-    console.error("[Messages GET] Message lookup failed");
-    return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
+    console.error("[Messages] Lookup failed");
+    return NextResponse.json({ error: "Không tải được tin nhắn." }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   const input = messageSchema.safeParse(await req.json().catch(() => null));
-  if (!input.success) {
-    return NextResponse.json({ error: "Thiếu thông tin bắt buộc hoặc dữ liệu không hợp lệ" }, { status: 400 });
-  }
+  if (!input.success) return NextResponse.json({ error: "Tin nhắn không hợp lệ." }, { status: 400 });
+  const user = input.data.senderType === "CUSTOMER" ? await getCustomerSession() : await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần đăng nhập." }, { status: 401 });
 
   try {
-    const message = await createChatMessage(input.data);
-    if (!message) {
-      return NextResponse.json({ error: "Hội thoại không tồn tại" }, { status: 404 });
-    }
-    return NextResponse.json(message, { status: 201 });
+    const result = await createChatMessage({ ...input.data, actor: user });
+    return "error" in result ? NextResponse.json({ error: result.error }, { status: result.status }) : NextResponse.json(result.message, { status: 201 });
   } catch {
-    console.error("[Messages POST] Message creation failed");
-    return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
+    console.error("[Messages] Creation failed");
+    return NextResponse.json({ error: "Không gửi được tin nhắn." }, { status: 500 });
   }
 }

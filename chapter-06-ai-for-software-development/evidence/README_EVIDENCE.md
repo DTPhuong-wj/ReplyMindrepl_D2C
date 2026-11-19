@@ -17,9 +17,33 @@ Thư mục `evidence/` lưu trữ toàn bộ ảnh chụp màn hình (screenshot
 
 ---
 
-## Quy Ước Đặt Tên Tệp
+## Bộ ảnh Playwright của giao diện hiện tại
 
-Tất cả ảnh chụp đặt theo format:
+Chạy từ `replymind-app/` với MySQL demo đã được khởi tạo và cổng 3000 đang trống.
+
+```powershell
+npm ci
+npm run db:generate
+npm run db:push
+npm run db:seed
+node scripts/capture-evidence.mjs
+```
+
+Script ưu tiên Microsoft Edge có sẵn trên Windows. Nếu thiếu trình duyệt tương thích, cài Chromium bằng `npx playwright install chromium`. Script tự chạy Next.js trên loopback, dùng riêng phiên demo nhân viên và khách hàng rồi tắt server. Kịch bản gửi tin nhắn mẫu và mở biểu mẫu đổi địa chỉ mà không bấm lưu.
+
+| Ảnh | Luồng được chụp |
+|---|---|
+| [01_login_page.png](01_login_page.png) | Trang `/login` với các vai trò demo. |
+| [02_admin_gorgias_3col.png](02_admin_gorgias_3col.png) | Danh sách ticket, luồng hội thoại và hồ sơ khách kèm đơn trong `/admin`. |
+| [03_admin_order_action.png](03_admin_order_action.png) | Mở thao tác đổi địa chỉ đơn `#ORD-1024` ngay bên cạnh hội thoại. |
+| [04_store_mobile_widget.png](04_store_mobile_widget.png) | Chat widget của `/store` trong viewport iPhone 14 giả lập, có phản hồi từ nhân viên. |
+| [05_store_ai_order_card.png](05_store_ai_order_card.png) | Thẻ đơn `#ORD-1024` và nhãn công cụ từ kết quả tra cứu MySQL. |
+
+Viewport là 1440×900 trên desktop và 390×844 trên mobile. Script chỉ ghi bộ ảnh khi cả năm PNG đều lớn hơn 20 KiB. Ảnh mobile là ảnh trình duyệt giả lập, còn checklist LAN bên dưới dành cho kiểm chứng trên hai thiết bị.
+
+## Quy Ước Đặt Tên Tệp Cho Checklist Thủ Công
+
+Các ảnh trong checklist thủ công đặt theo format:
 
 ```
 [Nhóm][Số thứ tự]-[mô-tả-ngắn].png

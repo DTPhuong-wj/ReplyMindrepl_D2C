@@ -19,6 +19,6 @@ npm run db:seed
 npm run dev
 ```
 
-Mở `/login` để vào bàn làm việc nhân viên hoặc `/customer` để mở cửa hàng và chat widget. Bàn làm việc liên kết đến `/kb` và `/dashboard`. Chi tiết cấu hình, lệnh kiểm tra và demo LAN nằm trong [hướng dẫn cài đặt](SETUP_GUIDE.md).
+Trên laptop, mở `/login`, chọn **Nhân viên** để vào `/admin`. Trên điện thoại cùng Wi-Fi, mở `http://<IP-LAN-laptop>:3000/store` và chọn một khách demo. Cửa hàng và helpdesk dùng chung MySQL. Chi tiết cấu hình và kịch bản demo nằm trong [hướng dẫn cài đặt](SETUP_GUIDE.md).
 
 Các thư mục `chapter-01-*` đến `chapter-06-*` lưu tài liệu, thiết kế và minh chứng theo chương. Kho [prompts](prompts/README.md) lưu prompt và nhật ký phát triển.

@@ -24,12 +24,17 @@ const SENTIMENT_COLORS: Record<string, string> = {
 export default function DashboardPage() {
   const router = useRouter();
   const [stats, setStats] = useState<Stats | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("/api/dashboard/stats").then((r) => r.json()).then(setStats);
-  }, []);
+    fetch("/api/dashboard/stats").then(async (response) => {
+      if (response.status === 401) { router.replace("/login"); return; }
+      if (!response.ok) throw new Error("Không tải được dashboard.");
+      setStats(await response.json());
+    }).catch(() => setError("Không tải được dashboard."));
+  }, [router]);
 
-  if (!stats) return <div className="min-h-screen flex items-center justify-center"><div className="animate-pulse text-gray-500">Đang tải dashboard...</div></div>;
+  if (!stats) return <div className="min-h-screen flex items-center justify-center"><div className="text-gray-600" role={error ? "alert" : "status"}>{error || "Đang tải dashboard…"}</div></div>;
 
   const maxIntent = Math.max(...stats.intentDistribution.map((i) => i.count), 1);
   const maxSentiment = Math.max(...stats.sentimentDistribution.map((s) => s.count), 1);
@@ -38,7 +43,7 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-gray-50">
       <nav className="h-14 bg-white border-b border-gray-200 flex items-center px-6 gap-4">
         <h1 className="text-lg font-bold text-brand-700">🤖 ReplyMind</h1>
-        <button onClick={() => router.push("/workspace")} className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">← Workspace</button>
+        <button onClick={() => router.push("/admin")} className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">← Tickets</button>
         <button onClick={() => router.push("/kb")} className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">Tri thức</button>
         <span className="px-3 py-1.5 text-sm font-medium text-brand-700 bg-brand-50 rounded-lg">Dashboard</span>
       </nav>

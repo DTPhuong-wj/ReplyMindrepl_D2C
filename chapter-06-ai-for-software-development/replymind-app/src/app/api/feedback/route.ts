@@ -1,46 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getStaffSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
+const feedbackSchema = z.object({
+  conversationId: z.string().min(1).max(36),
+  messageId: z.string().min(1).max(36),
+  rating: z.enum(["HELPFUL", "NOT_HELPFUL"]),
+  originalDraft: z.string().min(1).max(5000),
+  finalSentText: z.string().min(1).max(5000),
+});
+
 export async function POST(req: NextRequest) {
+  const user = await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần phiên nhân viên." }, { status: 401 });
+  const input = feedbackSchema.safeParse(await req.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "Thông tin phản hồi không hợp lệ." }, { status: 400 });
+
   try {
-    const { conversationId, messageId, agentId, rating, originalDraft, finalSentText, rejectionReason } = await req.json();
-
-    if (!conversationId || !agentId || !rating || !originalDraft || !finalSentText) {
-      return NextResponse.json({ error: "Thiếu thông tin bắt buộc" }, { status: 400 });
-    }
-
-    const conversation = await prisma.conversation.findUnique({ where: { id: conversationId } });
-    if (!conversation) {
-      return NextResponse.json({ error: "Hội thoại không tồn tại" }, { status: 404 });
-    }
-
-    // Simple edit distance ratio
-    const longer = originalDraft.length > finalSentText.length ? originalDraft : finalSentText;
-    const shorter = originalDraft.length > finalSentText.length ? finalSentText : originalDraft;
-    let edits = Math.abs(originalDraft.length - finalSentText.length);
-    for (let i = 0; i < shorter.length; i++) {
-      if (shorter[i] !== longer[i]) edits++;
-    }
-    const editDistanceRatio = longer.length > 0 ? edits / longer.length : 0;
-
-    const feedback = await prisma.aIFeedback.create({
-      data: {
-        brandId: conversation.brandId,
-        conversationId,
-        messageId: messageId || null,
-        agentId,
-        rating,
-        originalDraft,
-        finalSentText,
-        editDistanceRatio: Math.round(editDistanceRatio * 100) / 100,
-        rejectionReason: rejectionReason || null,
-      },
+    const { conversationId, messageId, originalDraft, finalSentText } = input.data;
+    const message = await prisma.message.findFirst({
+      where: { id: messageId, conversationId, brandId: user.brandId, senderId: user.id, senderType: "AI_REPLY", content: finalSentText },
+      select: { id: true },
     });
+    if (!message) return NextResponse.json({ error: "Không tìm thấy bản nháp đã gửi." }, { status: 404 });
 
+    const length = Math.max(originalDraft.length, finalSentText.length);
+    let differences = 0;
+    for (let index = 0; index < length; index++) {
+      if (originalDraft[index] !== finalSentText[index]) differences++;
+    }
+    const feedback = await prisma.aIFeedback.create({
+      data: { ...input.data, brandId: user.brandId, agentId: user.id, editDistanceRatio: differences / length },
+      select: { id: true },
+    });
     return NextResponse.json(feedback, { status: 201 });
-  } catch (error) {
-    console.error("[Feedback POST]", error);
-    return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
+  } catch {
+    console.error("[Feedback] Could not save rating");
+    return NextResponse.json({ error: "Không lưu được phản hồi." }, { status: 500 });
   }
 }
 

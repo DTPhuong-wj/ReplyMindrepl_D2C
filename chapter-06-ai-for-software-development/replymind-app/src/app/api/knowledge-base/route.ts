@@ -1,90 +1,76 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getStaffSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  try {
-    const brand = await prisma.brand.findFirst();
-    if (!brand) return NextResponse.json([]);
+const articleSchema = z.object({
+  category: z.string().trim().min(1).max(100),
+  title: z.string().trim().min(1).max(255),
+  content: z.string().trim().min(1).max(12000),
+  keywords: z.array(z.string().trim().min(1).max(100)).max(40).default([]),
+});
+const articleId = z.string().min(1).max(36);
+const editSchema = articleSchema.extend({ id: articleId });
 
+export async function GET() {
+  const user = await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần phiên nhân viên." }, { status: 401 });
+  try {
     const articles = await prisma.knowledgeBase.findMany({
-      where: { brandId: brand.id, isActive: true },
+      where: { brandId: user.brandId, isActive: true },
       orderBy: { createdAt: "desc" },
     });
     return NextResponse.json(articles);
-  } catch (error) {
-    console.error("[KB GET]", error);
-    return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
+  } catch {
+    console.error("[KB] Lookup failed");
+    return NextResponse.json({ error: "Không tải được chính sách." }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const user = await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần phiên nhân viên." }, { status: 401 });
+  const input = articleSchema.safeParse(await req.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "Thông tin bài viết không hợp lệ." }, { status: 400 });
   try {
-    const { category, title, content, keywords } = await req.json();
-    if (!category || !title || !content) {
-      return NextResponse.json({ error: "Thiếu thông tin bắt buộc" }, { status: 400 });
-    }
-
-    const brand = await prisma.brand.findFirst();
-    if (!brand) return NextResponse.json({ error: "Chưa có brand" }, { status: 400 });
-
-    const article = await prisma.knowledgeBase.create({
-      data: {
-        brandId: brand.id,
-        category,
-        title,
-        content,
-        keywords: keywords || [],
-        isActive: true,
-      },
-    });
+    const article = await prisma.knowledgeBase.create({ data: { ...input.data, brandId: user.brandId, createdBy: user.id } });
     return NextResponse.json(article, { status: 201 });
-  } catch (error) {
-    console.error("[KB POST]", error);
-    return NextResponse.json({ error: "Lỗi hệ thống" }, { status: 500 });
+  } catch {
+    console.error("[KB] Creation failed");
+    return NextResponse.json({ error: "Không lưu được bài viết." }, { status: 500 });
   }
 }
 
 export async function PATCH(req: NextRequest) {
+  const user = await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần phiên nhân viên." }, { status: 401 });
+  const input = editSchema.safeParse(await req.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "Thông tin bài viết không hợp lệ." }, { status: 400 });
   try {
-    const { id, category, title, content, keywords } = await req.json();
-    if (!id || !category || !title || !content) {
-      return NextResponse.json({ error: "Thiếu thông tin bắt buộc" }, { status: 400 });
-    }
-
-    const updated = await prisma.knowledgeBase.update({
-      where: { id },
-      data: {
-        category,
-        title,
-        content,
-        keywords: keywords || [],
-      },
-    });
-    return NextResponse.json(updated);
-  } catch (error) {
-    console.error("[KB PATCH]", error);
-    return NextResponse.json({ error: "Lỗi cập nhật bài viết" }, { status: 500 });
+    const { id, ...data } = input.data;
+    const where = { id, brandId: user.brandId, isActive: true };
+    const result = await prisma.knowledgeBase.updateMany({ where, data });
+    return result.count ? NextResponse.json(await prisma.knowledgeBase.findFirst({ where }))
+      : NextResponse.json({ error: "Không tìm thấy bài viết." }, { status: 404 });
+  } catch {
+    console.error("[KB] Update failed");
+    return NextResponse.json({ error: "Không cập nhật được bài viết." }, { status: 500 });
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const user = await getStaffSession();
+  if (!user) return NextResponse.json({ error: "Cần phiên nhân viên." }, { status: 401 });
+  const id = articleId.safeParse(req.nextUrl.searchParams.get("id"));
+  if (!id.success) return NextResponse.json({ error: "Cần mã bài viết." }, { status: 400 });
   try {
-    const { searchParams } = new URL(req.url);
-    const id = searchParams.get("id");
-    if (!id) {
-      return NextResponse.json({ error: "id là bắt buộc" }, { status: 400 });
-    }
-
-    await prisma.knowledgeBase.update({
-      where: { id },
-      data: { isActive: false },
-    });
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("[KB DELETE]", error);
-    return NextResponse.json({ error: "Lỗi xóa bài viết" }, { status: 500 });
+    const result = await prisma.knowledgeBase.updateMany({ where: { id: id.data, brandId: user.brandId }, data: { isActive: false } });
+    return result.count ? NextResponse.json({ success: true }) : NextResponse.json({ error: "Không tìm thấy bài viết." }, { status: 404 });
+  } catch {
+    console.error("[KB] Removal failed");
+    return NextResponse.json({ error: "Không xóa được bài viết." }, { status: 500 });
   }
 }
 

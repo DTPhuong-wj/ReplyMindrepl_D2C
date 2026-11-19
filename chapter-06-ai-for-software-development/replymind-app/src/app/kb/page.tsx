@@ -22,10 +22,11 @@ export default function KBPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetch("/api/knowledge-base").then((r) => r.json()).then((data) => {
-      if (Array.isArray(data)) setArticles(data);
-    });
-  }, []);
+    fetch("/api/knowledge-base").then(async (response) => {
+      if (response.status === 401) { router.replace("/login"); return; }
+      if (response.ok) setArticles(await response.json());
+    }).catch(() => console.warn("[KB] Connection unavailable"));
+  }, [router]);
 
   function resetForm() {
     setEditingId(null);
@@ -88,7 +89,7 @@ export default function KBPage() {
     <div className="min-h-screen bg-gray-50">
       <nav className="h-14 bg-white border-b border-gray-200 flex items-center px-6 gap-4">
         <h1 className="text-lg font-bold text-brand-700">🤖 ReplyMind</h1>
-        <button onClick={() => router.push("/workspace")} className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">← Workspace</button>
+        <button onClick={() => router.push("/admin")} className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">← Tickets</button>
         <span className="px-3 py-1.5 text-sm font-medium text-brand-700 bg-brand-50 rounded-lg">Tri thức</span>
         <button onClick={() => router.push("/dashboard")} className="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">Dashboard</button>
       </nav>

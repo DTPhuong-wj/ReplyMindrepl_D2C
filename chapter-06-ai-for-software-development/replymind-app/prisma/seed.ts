@@ -4,12 +4,13 @@ import {
   SentimentType, MessageSender, OrderStatus,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log("🔄 Bắt đầu nạp dữ liệu Demo cho ReplyMind Chapter 6...");
-  const demoHash = await bcrypt.hash("demo123", 10);
+  const demoHash = await bcrypt.hash(process.env.REPLYMIND_DEMO_PASSWORD ?? randomBytes(24).toString("hex"), 10);
 
   // 1. Brand
   const brand = await prisma.brand.upsert({
@@ -42,10 +43,17 @@ async function main() {
   });
   await prisma.user.upsert({
     where: { email: "customer@lumina.vn" },
-    update: { fullName: "Khách Hàng Demo", role: Role.CUSTOMER, brandId: brand.id, passwordHash: demoHash, status: UserStatus.ACTIVE },
-    create: { email: "customer@lumina.vn", passwordHash: demoHash, fullName: "Khách Hàng Demo", role: Role.CUSTOMER, brandId: brand.id, status: UserStatus.ACTIVE },
+    update: { fullName: "Khách Hàng Demo", role: Role.CUSTOMER, brandId: brand.id, passwordHash: demoHash, status: UserStatus.ACTIVE, phone: "0900000103" },
+    create: { email: "customer@lumina.vn", passwordHash: demoHash, fullName: "Khách Hàng Demo", role: Role.CUSTOMER, brandId: brand.id, status: UserStatus.ACTIVE, phone: "0900000103" },
   });
-  console.log(`✅ 4 Users: Admin, Manager, Agent, Customer`);
+  for (const profile of [
+    { email: "an@lumina.vn", fullName: "Nguyễn Văn An", phone: "0912345678", customerTier: "STANDARD" as const },
+    { email: "mai.tran@gmail.com", fullName: "Trần Thị Mai", phone: "0900000101", customerTier: "VIP" as const },
+  ]) {
+    const data = { ...profile, brandId: brand.id, passwordHash: demoHash, role: Role.CUSTOMER, status: UserStatus.ACTIVE };
+    await prisma.user.upsert({ where: { email: profile.email }, create: data, update: data });
+  }
+  console.log("✅ 6 tài khoản demo, gồm 3 khách hàng có đơn mẫu");
 
   // 3. Brand Tone
   const existingTone = await prisma.brandTone.findFirst({ where: { brandId: brand.id } });
@@ -114,7 +122,7 @@ async function main() {
     await prisma.conversation.create({
       data: {
         brandId: brand.id, customerName: "Nguyễn Văn An", customerIdentifier: "0912345678",
-        channel: Channel.FACEBOOK, assignedAgentId: agent.id, status: ConversationStatus.OPEN,
+        channel: Channel.WEB_CHAT, assignedAgentId: agent.id, status: ConversationStatus.HUMAN_NEEDED,
         priority: PriorityLevel.URGENT, latestIntent: IntentType.COMPLAINT, latestSentiment: SentimentType.ANGRY,
         slaDeadline: new Date(Date.now() + 15 * 60 * 1000),
         messages: {
@@ -134,7 +142,7 @@ async function main() {
     await prisma.conversation.create({
       data: {
         brandId: brand.id, customerName: "Trần Thị Mai", customerIdentifier: "mai.tran@gmail.com",
-        channel: Channel.WEB_CHAT, assignedAgentId: agent.id, status: ConversationStatus.OPEN,
+        channel: Channel.WEB_CHAT, assignedAgentId: agent.id, status: ConversationStatus.BOT_ACTIVE,
         priority: PriorityLevel.MEDIUM, latestIntent: IntentType.PRODUCT_INQUIRY, latestSentiment: SentimentType.NEUTRAL,
         slaDeadline: new Date(Date.now() + 60 * 60 * 1000),
         messages: {
@@ -149,7 +157,7 @@ async function main() {
     });
   }
 
-  // 6. Orders (4 đơn hàng mẫu phục vụ Gorgias Helpdesk & AI Tool Calling)
+  // 6. Orders for the helpdesk, AI Tool Calling and the evidence walkthrough.
   const ordersData = [
     {
       orderCode: "ORD-101",
@@ -160,6 +168,7 @@ async function main() {
       totalAmount: 245000,
       status: OrderStatus.DELIVERED,
       shippingNote: "Đã giao thành công lúc 10:15 hôm qua",
+      shippingAddress: "18 Đường Nguyễn Du, Quận Hải Châu, Đà Nẵng",
     },
     {
       orderCode: "ORD-102",
@@ -173,6 +182,7 @@ async function main() {
       totalAmount: 740000,
       status: OrderStatus.SHIPPING,
       shippingNote: "Đang giao trễ 4 ngày tại bưu cục Cầu Giấy, Hà Nội",
+      shippingAddress: "12 Đường Duy Tân, Quận Cầu Giấy, Hà Nội",
     },
     {
       orderCode: "ORD-103",
@@ -183,6 +193,7 @@ async function main() {
       totalAmount: 700000,
       status: OrderStatus.PENDING,
       shippingNote: "Chờ xác nhận đóng gói tại kho TP.HCM",
+      shippingAddress: "25 Đường Lê Lợi, Quận 1, TP. Hồ Chí Minh",
     },
     {
       orderCode: "ORD-104",
@@ -193,21 +204,28 @@ async function main() {
       totalAmount: 480000,
       status: OrderStatus.DELIVERED,
       shippingNote: "Đã giao thành công cách đây 3 ngày",
+      shippingAddress: "25 Đường Lê Lợi, Quận 1, TP. Hồ Chí Minh",
+    },
+    {
+      orderCode: "ORD-1024",
+      trackingNumber: null,
+      customerName: "Khách Hàng Demo",
+      customerIdentifier: "customer@lumina.vn",
+      items: [
+        { name: "Serum Niacinamide 10%", qty: 1, price: 380000 },
+        { name: "Kem Dưỡng Phục Hồi B5", qty: 1, price: 320000 },
+      ],
+      totalAmount: 700000,
+      status: OrderStatus.PENDING,
+      shippingNote: "Đã nhận đơn, đang chuẩn bị sản phẩm tại kho TP.HCM",
+      shippingAddress: "25 Đường Lê Lợi, Quận 1, TP. Hồ Chí Minh",
     },
   ];
 
   for (const ord of ordersData) {
     await prisma.order.upsert({
       where: { orderCode: ord.orderCode },
-      update: {
-        trackingNumber: ord.trackingNumber,
-        customerName: ord.customerName,
-        customerIdentifier: ord.customerIdentifier,
-        items: ord.items,
-        totalAmount: ord.totalAmount,
-        status: ord.status,
-        shippingNote: ord.shippingNote,
-      },
+      update: {},
       create: {
         brandId: brand.id,
         orderCode: ord.orderCode,
@@ -218,11 +236,16 @@ async function main() {
         totalAmount: ord.totalAmount,
         status: ord.status,
         shippingNote: ord.shippingNote,
+        shippingAddress: ord.shippingAddress,
       },
+    });
+    await prisma.order.updateMany({
+      where: { brandId: brand.id, orderCode: ord.orderCode, shippingAddress: null },
+      data: { shippingAddress: ord.shippingAddress },
     });
   }
 
-  console.log(`✅ 4 Đơn hàng mẫu: ORD-101 (DELIVERED), ORD-102 (SHIPPING), ORD-103 (PENDING), ORD-104 (DELIVERED)`);
+  console.log("✅ 5 đơn mẫu, gồm ORD-1024 cho kịch bản chụp minh chứng");
   console.log("\n🎉 Hoàn tất nạp dữ liệu Demo nâng cấp cho ReplyMind Chapter 6!");
 }
 

@@ -1,80 +1,106 @@
-/** Persist messages and enrich customer messages with F02 and order context. */
-import type { Message, MessageSender, Prisma } from "@prisma/client";
-import { analyzeMessage, findMentionedOrder } from "@/lib/ai-service";
+/** Ticket-aware message persistence, AI triage and customer-authorized address tooling. */
+import type { Message, Prisma } from "@prisma/client";
+import { analyzeMessage, extractOrderCode, extractShippingAddressRequest, findMentionedOrder, needsHuman } from "@/lib/ai-service";
+import { conversationScope, type SessionUser } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { changeOrder } from "@/services/db/order.service";
+import type { OrderCardData } from "@/types/chat";
 
 interface CreateChatMessageInput {
+  actor: SessionUser;
   conversationId: string;
   content: string;
-  senderType: MessageSender;
-  senderId?: string | null;
+  senderType: "CUSTOMER" | "AGENT" | "AI_REPLY";
   attachments?: Prisma.InputJsonObject | null;
 }
 
-export async function createChatMessage(input: CreateChatMessageInput): Promise<Message | null> {
-  const { conversationId, content, senderType, senderId, attachments } = input;
-  const message = await prisma.$transaction(async (tx) => {
-    const conversation = await tx.conversation.findUnique({
-      where: { id: conversationId },
-      select: { brandId: true },
-    });
-    if (!conversation) return null;
+type MessageResult = { message: Message } | { error: string; status: 404 | 409 };
+const closedStates = ["CLOSED", "RESOLVED"] as const;
 
-    const created = await tx.message.create({
+export async function createChatMessage(input: CreateChatMessageInput): Promise<MessageResult> {
+  const { actor, conversationId, content, senderType, attachments } = input;
+  const fromCustomer = actor.role === "CUSTOMER";
+  const stored = await prisma.$transaction(async (tx) => {
+    const where = { id: conversationId, ...conversationScope(actor) };
+    const conversation = await tx.conversation.findFirst({ where });
+    if (!conversation) return { error: "Không tìm thấy hội thoại.", status: 404 } as const;
+
+    const claimed = await tx.conversation.updateMany({
+      where: { ...where, status: { notIn: [...closedStates] } },
+      data: fromCustomer ? { updatedAt: new Date() } : { status: "HUMAN_NEEDED", assignedAgentId: actor.id },
+    });
+    if (!claimed.count) return { error: "Hội thoại đã đóng. Hãy mở hội thoại mới.", status: 409 } as const;
+
+    const message = await tx.message.create({
       data: {
-        conversationId,
-        brandId: conversation.brandId,
-        senderType,
-        senderId: senderId || null,
-        content,
-        attachments: attachments ?? undefined,
+        conversationId, brandId: actor.brandId, senderType, senderId: actor.id, content,
+        attachments: fromCustomer ? undefined : attachments ?? undefined,
       },
     });
-    await tx.conversation.updateMany({
-      where: { id: conversationId, lastMessageAt: { lte: created.sentAt } },
-      data: { lastMessageAt: created.sentAt },
-    });
-    return created;
-  });
+    await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: message.sentAt } });
+    return { message, customerIdentifier: conversation.customerIdentifier };
+  }, { isolationLevel: "ReadCommitted" });
 
-  if (!message || senderType !== "CUSTOMER") return message;
+  if ("error" in stored) return stored;
+  if (!fromCustomer) return { message: stored.message };
 
-  // Keep a persisted message available even when enrichment is unavailable.
+  const { message, customerIdentifier } = stored;
   try {
-    const [analysis, orderCard] = await Promise.all([
-      analyzeMessage(content),
-      findMentionedOrder(content, message.brandId),
-    ]);
+    const request = extractShippingAddressRequest(content);
+    const analysis = await analyzeMessage(content);
+    let handoff = needsHuman(analysis);
+    let summary = analysis.summaryReason;
+    let orderCard: OrderCardData | null = null;
+    let toolUsed: "lookup_order" | "update_shipping_address" | undefined;
+    if (request && !handoff) {
+      const result = await changeOrder({ actor, conversationId, order: { orderCode: request.orderCode }, change: { action: "address", address: request.address } });
+      if ("order" in result) {
+        orderCard = result.order;
+        toolUsed = "update_shipping_address";
+        summary = `Khách đã yêu cầu và xác nhận địa chỉ mới cho đơn #${request.orderCode}.`;
+      } else {
+        handoff = true;
+        summary = `Khách cần nhân viên kiểm tra yêu cầu đổi địa chỉ đơn #${request.orderCode}.`;
+      }
+    }
+
+    if (!orderCard && extractOrderCode(content)) {
+      orderCard = await findMentionedOrder(content, actor.brandId, customerIdentifier);
+      if (orderCard) toolUsed = "lookup_order";
+    }
+
     return await prisma.$transaction(async (tx) => {
+      const priority = handoff ? "URGENT" : analysis.priority;
       const enriched = await tx.message.update({
         where: { id: message.id },
         data: {
-          intent: analysis.intent,
-          sentiment: analysis.sentiment,
-          priority: analysis.priority,
-          confidence: analysis.confidence,
-          aiMetadata: { summary_reason: analysis.summaryReason },
-          ...(orderCard ? { attachments: { ...attachments, orderCard } } : {}),
+          intent: analysis.intent, sentiment: analysis.sentiment, priority,
+          confidence: analysis.confidence, aiMetadata: { summary_reason: summary },
+          ...(orderCard && toolUsed ? { attachments: { orderCard, toolUsed } } : {}),
         },
       });
-
-      // A slower classification must not overwrite a newer customer message.
+      const latest = {
+        id: conversationId,
+        status: { notIn: [...closedStates] },
+        messages: { none: { senderType: "CUSTOMER" as const, sentAt: { gt: message.sentAt } } },
+      };
       await tx.conversation.updateMany({
-        where: {
-          id: conversationId,
-          messages: { none: { senderType: "CUSTOMER", sentAt: { gt: message.sentAt } } },
-        },
+        where: latest,
         data: {
-          latestIntent: analysis.intent,
-          latestSentiment: analysis.sentiment,
-          priority: analysis.priority,
-          status: "OPEN",
+          latestIntent: analysis.intent, latestSentiment: analysis.sentiment,
+          ...(handoff ? { status: "HUMAN_NEEDED", priority, aiSummary: summary } : {}),
         },
       });
-      return enriched;
+      if (!handoff) {
+        await tx.conversation.updateMany({
+          where: { ...latest, status: { notIn: [...closedStates, "HUMAN_NEEDED"] } },
+          data: { priority, aiSummary: summary },
+        });
+      }
+      return { message: enriched };
     });
   } catch {
-    console.warn("[Messages] AI enrichment unavailable for the stored message");
-    return message;
+    console.warn("[Messages] Stored message could not be enriched");
+    return { message };
   }
 }
