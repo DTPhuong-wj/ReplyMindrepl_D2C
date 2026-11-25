@@ -1,5 +1,7 @@
 # Hướng dẫn kiểm thử và quay demo phía khách hàng
 
+> Tài liệu lịch sử: đăng nhập nhanh, dữ liệu seed giả và script chụp minh chứng được mô tả bên dưới đã ngừng sử dụng. Xem [hướng dẫn hiện hành](../SETUP_GUIDE.md) và [rà soát MySQL](mysql-real-data-audit.md).
+
 Phạm vi gồm cửa hàng Lumina tại `/store` và trang `/marketplace-sync` trên nhánh có demo đa sàn. Laptop mở thêm `/admin` để đối chiếu việc duyệt phản hồi, địa chỉ đơn và chuyển giao ticket.
 
 ## 1. Khởi chạy và kết nối điện thoại qua LAN
@@ -7,7 +9,6 @@ Phạm vi gồm cửa hàng Lumina tại `/store` và trang `/marketplace-sync` 
 Cần Node.js, MySQL đang chạy và laptop cùng điện thoại trên một mạng Wi-Fi tin cậy. Thực hiện các lệnh PowerShell sau từ gốc repository.
 
 ```powershell
-Set-Location 'chapter-06-ai-for-software-development/replymind-app'
 if (-not (Test-Path -LiteralPath '.env')) { Copy-Item '.env.example' '.env' }
 npm ci
 npx prisma generate
@@ -65,7 +66,7 @@ npm run dev
 
 ### Chạy lại E2E bằng Playwright
 
-Script [chụp minh chứng hiện có](../chapter-06-ai-for-software-development/replymind-app/scripts/capture-evidence.mjs) dùng phiên nhân viên riêng và viewport iPhone 14 giả lập, gửi tin nhắn demo qua giao diện thật và kiểm tra thẻ tra cứu `#ORD-1024`. Dùng MySQL demo đã seed và giải phóng cổng 3000 trước khi chạy từ `replymind-app/`.
+Script [chụp minh chứng hiện có](../scripts/capture-evidence.mjs) dùng phiên nhân viên riêng và viewport iPhone 14 giả lập, gửi tin nhắn demo qua giao diện thật và kiểm tra thẻ tra cứu `#ORD-1024`. Dùng MySQL demo đã seed và giải phóng cổng 3000 trước khi chạy từ thư mục gốc repository.
 
 ```powershell
 node scripts/capture-evidence.mjs

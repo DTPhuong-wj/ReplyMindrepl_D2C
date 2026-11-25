@@ -21,9 +21,9 @@
 - [ADR-0007](../../../chapter-05-ai-for-software-design-architecture/docs/decisions/ADR-0007-ecommerce-connector-architecture.md)
 - [ERD logic](../../../chapter-05-ai-for-software-design-architecture/design/data-model.mmd)
 - [OpenAPI](../../../chapter-05-ai-for-software-design-architecture/design/openapi.yaml)
-- [Trang demo](../../../chapter-06-ai-for-software-development/replymind-app/src/app/marketplace-sync/page.tsx)
+- [Trang demo](../../../src/app/marketplace-sync/page.tsx)
 
-Từ `replymind-app/`, chạy `npm run dev` và mở `/marketplace-sync`. Demo chạy trực tiếp với fixture và không cần dữ liệu MySQL. Chọn Shopee để xem mức giảm 150.000đ, Lazada để xem mức tăng 40.000đ, rồi kết nối Tiki để xem bảng vận chuyển hợp nhất. Sản phẩm Bình giữ nhiệt có sale đã mở ngay sau khi kết nối Shopee, phù hợp để kiểm tra thông báo trong tab.
+Từ thư mục gốc repository, chạy `npm run dev` và mở `/marketplace-sync`. Demo chạy trực tiếp với fixture và không cần dữ liệu MySQL. Chọn Shopee để xem mức giảm 150.000đ, Lazada để xem mức tăng 40.000đ, rồi kết nối Tiki để xem bảng vận chuyển hợp nhất. Sản phẩm Bình giữ nhiệt có sale đã mở ngay sau khi kết nối Shopee, phù hợp để kiểm tra thông báo trong tab.
 
 ## Kiểm chứng
 

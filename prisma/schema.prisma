@@ -1,0 +1,352 @@
+// ==============================================================================
+// Sơ đồ Cơ sở Dữ liệu Prisma: ReplyMind Chapter 6 (MySQL 8.0)
+// Bổ sung Role CUSTOMER cho luồng đăng nhập khách hàng
+// ==============================================================================
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  SUPERVISOR
+  AGENT
+  CUSTOMER
+}
+
+enum BrandStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ToneType {
+  FRIENDLY
+  PROFESSIONAL
+  EMPATHETIC
+  FORMAL
+}
+
+enum Channel {
+  FACEBOOK
+  ZALO
+  WEB_CHAT
+  SHOPEE
+}
+
+enum ConversationStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+  BOT_ACTIVE
+  HUMAN_NEEDED
+}
+
+enum CustomerTier {
+  STANDARD
+  VIP
+}
+
+enum PriorityLevel {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum IntentType {
+  ORDER_STATUS
+  RETURN_EXCHANGE
+  PRODUCT_INQUIRY
+  COMPLAINT
+  PAYMENT_PROMO
+  OTHER
+}
+
+enum SentimentType {
+  ANGRY
+  FRUSTRATED
+  NEUTRAL
+  SATISFIED
+  EXCITED
+  POSITIVE
+  NEGATIVE
+}
+
+enum MessageSender {
+  CUSTOMER
+  AGENT
+  SYSTEM
+  AI_DRAFT
+  AI_REPLY
+  INTERNAL_NOTE
+}
+
+enum FeedbackRating {
+  HELPFUL
+  NOT_HELPFUL
+}
+
+enum OrderStatus {
+  PENDING
+  SHIPPING
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  COMPLETED
+  REJECTED
+}
+
+model Brand {
+  id             String         @id @default(uuid()) @db.VarChar(36)
+  name           String         @db.VarChar(100)
+  code           String         @unique @db.VarChar(50)
+  logoUrl        String?        @map("logo_url") @db.VarChar(255)
+  status         BrandStatus    @default(ACTIVE)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  users          User[]
+  brandTones     BrandTone[]
+  knowledgeBases KnowledgeBase[]
+  conversations  Conversation[]
+  messages       Message[]
+  aiFeedbacks    AIFeedback[]
+  orders         Order[]
+  refundTickets  RefundTicket[]
+  products       Product[]
+  @@map("brands")
+}
+
+model User {
+  id           String      @id @default(uuid()) @db.VarChar(36)
+  brandId      String      @map("brand_id") @db.VarChar(36)
+  brand        Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  email        String      @unique @db.VarChar(150)
+  passwordHash String      @map("password_hash") @db.VarChar(255)
+  fullName     String      @map("full_name") @db.VarChar(100)
+  phone        String?     @db.VarChar(32)
+  defaultAddress String?   @map("default_address") @db.VarChar(255)
+  customerTier CustomerTier @default(STANDARD) @map("customer_tier")
+  role         Role        @default(CUSTOMER)
+  status       UserStatus  @default(ACTIVE)
+  lastLoginAt  DateTime?   @map("last_login_at")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  assignedConversations Conversation[] @relation("AssignedAgent")
+  sentMessages          Message[]      @relation("SentMessages")
+  authoredArticles      KnowledgeBase[] @relation("AuthoredArticles")
+  feedbacksGiven        AIFeedback[]   @relation("AgentFeedback")
+  customerConversations Conversation[] @relation("CustomerConversations")
+  customerOrders        Order[]        @relation("CustomerOrders")
+  sessions              AuthSession[]
+  @@index([brandId])
+  @@unique([brandId, phone])
+  @@map("users")
+}
+
+// Revocable opaque sessions; only the token digest is stored.
+model AuthSession {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  tokenHash String   @unique @map("token_hash") @db.VarChar(64)
+  userId    String   @map("user_id") @db.VarChar(36)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model BrandTone {
+  id              String      @id @default(uuid()) @db.VarChar(36)
+  brandId         String      @map("brand_id") @db.VarChar(36)
+  brand           Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  personaName     String      @map("persona_name") @db.VarChar(50)
+  toneType        ToneType    @default(FRIENDLY) @map("tone_type")
+  primaryPronoun  String      @map("primary_pronoun") @db.VarChar(50)
+  customerPronoun String      @map("customer_pronoun") @db.VarChar(50)
+  dosGuidelines   String      @map("dos_guidelines") @db.Text
+  dontsGuidelines String      @map("donts_guidelines") @db.Text
+  isDefault       Boolean     @default(true) @map("is_default")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  @@index([brandId])
+  @@map("brand_tones")
+}
+
+model KnowledgeBase {
+  id        String    @id @default(uuid()) @db.VarChar(36)
+  brandId   String    @map("brand_id") @db.VarChar(36)
+  brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  category  String    @db.VarChar(100)
+  title     String    @db.VarChar(255)
+  content   String    @db.Text
+  keywords  Json?
+  isActive  Boolean   @default(true) @map("is_active")
+  createdBy String?   @map("created_by") @db.VarChar(36)
+  author    User?     @relation("AuthoredArticles", fields: [createdBy], references: [id], onDelete: SetNull)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  @@index([brandId, isActive, category])
+  @@map("knowledge_base")
+}
+
+model Conversation {
+  id                 String             @id @default(uuid()) @db.VarChar(36)
+  brandId            String             @map("brand_id") @db.VarChar(36)
+  brand              Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  customerName       String             @map("customer_name") @db.VarChar(100)
+  customerIdentifier String             @map("customer_identifier") @db.VarChar(100)
+  customerId         String?            @map("customer_id") @db.VarChar(36)
+  customer           User?              @relation("CustomerConversations", fields: [customerId], references: [id], onDelete: SetNull)
+  channel            Channel            @default(WEB_CHAT)
+  assignedAgentId    String?            @map("assigned_agent_id") @db.VarChar(36)
+  assignedAgent      User?              @relation("AssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  status             ConversationStatus @default(BOT_ACTIVE)
+  priority           PriorityLevel      @default(MEDIUM)
+  aiSummary          String?            @map("ai_summary") @db.Text
+  latestIntent       IntentType?        @map("latest_intent")
+  latestSentiment    SentimentType?     @map("latest_sentiment")
+  slaDeadline        DateTime?          @map("sla_deadline")
+  lastMessageAt      DateTime           @default(now()) @map("last_message_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  messages           Message[]
+  aiFeedbacks        AIFeedback[]
+  @@index([brandId, priority, status, lastMessageAt])
+  @@index([assignedAgentId])
+  @@index([brandId, customerId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String         @id @default(uuid()) @db.VarChar(36)
+  conversationId String         @map("conversation_id") @db.VarChar(36)
+  conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  brandId        String         @map("brand_id") @db.VarChar(36)
+  brand          Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  senderType     MessageSender  @map("sender_type")
+  senderId       String?        @map("sender_id") @db.VarChar(36)
+  sender         User?          @relation("SentMessages", fields: [senderId], references: [id], onDelete: SetNull)
+  content        String         @db.Text
+  attachments    Json?
+  intent         IntentType?
+  sentiment      SentimentType?
+  priority       PriorityLevel?
+  confidence     Float?
+  aiMetadata     Json?          @map("ai_metadata")
+  isRead         Boolean        @default(false) @map("is_read")
+  sentAt         DateTime       @default(now()) @map("sent_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  aiFeedbacks    AIFeedback[]
+  @@index([conversationId, sentAt])
+  @@index([brandId])
+  @@map("messages")
+}
+
+model AIFeedback {
+  id                 String         @id @default(uuid()) @db.VarChar(36)
+  brandId            String         @map("brand_id") @db.VarChar(36)
+  brand              Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  conversationId     String         @map("conversation_id") @db.VarChar(36)
+  conversation       Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  messageId          String?        @map("message_id") @db.VarChar(36)
+  message            Message?       @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  agentId            String         @map("agent_id") @db.VarChar(36)
+  agent              User           @relation("AgentFeedback", fields: [agentId], references: [id], onDelete: Cascade)
+  rating             FeedbackRating
+  originalDraft      String         @map("original_draft") @db.Text
+  finalSentText      String         @map("final_sent_text") @db.Text
+  editDistanceRatio  Float          @map("edit_distance_ratio")
+  rejectionReason    String?        @map("rejection_reason") @db.VarChar(255)
+  createdAt          DateTime       @default(now()) @map("created_at")
+  @@index([brandId, rating, createdAt])
+  @@index([conversationId])
+  @@index([agentId])
+  @@map("ai_feedbacks")
+}
+
+model Order {
+  id                 String         @id @default(uuid()) @db.VarChar(36)
+  brandId            String         @map("brand_id") @db.VarChar(36)
+  brand              Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  orderCode          String         @unique @map("order_code") @db.VarChar(50)
+  trackingNumber     String?        @map("tracking_number") @db.VarChar(100)
+  customerName       String         @map("customer_name") @db.VarChar(100)
+  customerIdentifier String         @map("customer_identifier") @db.VarChar(100)
+  customerId         String?        @map("customer_id") @db.VarChar(36)
+  customer           User?          @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: SetNull)
+  items              Json
+  totalAmount        Int            @map("total_amount")
+  status             OrderStatus    @default(PENDING)
+  shippingNote       String?        @map("shipping_note") @db.VarChar(255)
+  shippingAddress    String?        @map("shipping_address") @db.VarChar(255)
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+  refundTickets      RefundTicket[]
+
+  @@index([brandId, customerIdentifier])
+  @@index([brandId, customerId])
+  @@index([orderCode])
+  @@map("orders")
+}
+
+model RefundTicket {
+  id             String       @id @default(uuid()) @db.VarChar(36)
+  brandId        String       @map("brand_id") @db.VarChar(36)
+  brand          Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  orderId        String       @map("order_id") @db.VarChar(36)
+  order          Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  conversationId String?      @map("conversation_id") @db.VarChar(36)
+  reason         String       @db.Text
+  refundAmount   Int          @map("refund_amount")
+  status         RefundStatus @default(REQUESTED)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  @@index([brandId, status])
+  @@index([orderId])
+  @@map("refund_tickets")
+}
+
+model Product {
+  id           String   @id @default(uuid()) @db.VarChar(36)
+  brandId      String   @map("brand_id") @db.VarChar(36)
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name         String   @db.VarChar(150)
+  category     String   @db.VarChar(80)
+  shortCode    String   @map("short_code") @db.VarChar(40)
+  price        Int
+  stock        Int      @default(0)
+  description  String?  @db.Text
+  imageUrl     String?  @map("image_url") @db.VarChar(2048)
+  palette      String   @db.VarChar(60)
+  packageColor String   @map("package_color") @db.VarChar(60)
+  style        String   @db.VarChar(20)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([brandId, name])
+  @@index([brandId, isActive])
+  @@map("products")
+}
+
