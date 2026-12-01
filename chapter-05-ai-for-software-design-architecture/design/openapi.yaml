@@ -31,6 +31,8 @@ tags:
     description: Thu thập phản hồi 👍/👎 của nhân viên và đánh giá chất lượng AI
   - name: Dashboard
     description: Thống kê hiệu suất SLA, điểm trợ giúp AI và khối lượng công việc
+  - name: Marketplace Sync
+    description: Đồng bộ năm nhóm dữ liệu thương mại điện tử bằng Mock Adapter Chương 5
 
 paths:
   /auth/login:
@@ -537,6 +539,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/DashboardMetrics'
 
+  /marketplace-sync/{platform}:
+    post:
+      tags: [Marketplace Sync]
+      summary: Kết nối hoặc đồng bộ một sàn bằng dữ liệu mô phỏng
+      description: >-
+        Chỉ đọc fixture trong app. CONNECT mô phỏng đồng ý ủy quyền.
+        SYNC dùng lại mốc phiên để giữ lịch Flash Sale. Không xác thực với sàn
+        hoặc cấp token. UI đóng phiên và bỏ dữ liệu qua thao tác ngắt kết nối.
+      operationId: readMockMarketplaceSnapshot
+      security: []
+      servers:
+        - url: http://localhost:3000/api
+          description: ReplyMind local demo
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/MarketplacePlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/MarketplaceConnectRequest'
+                - $ref: '#/components/schemas/MarketplaceSyncRequest'
+            examples:
+              connect:
+                value:
+                  action: CONNECT
+                  scopes: [CART_ITEMS, ORDERS, SHIPPING_TRACKING, PRICE_DELTA, DEAL_COUNTDOWN]
+      responses:
+        '200':
+          description: Snapshot được kiểm định theo allowlist
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketplaceSnapshot'
+        '400':
+          description: Sàn, payload hoặc scope không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Mốc phiên ở tương lai hoặc đã hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Adapter không trả về dữ liệu đúng hợp đồng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -566,6 +631,151 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
   schemas:
+    MarketplacePlatform:
+      type: string
+      enum: [SHOPEE, LAZADA, TIKI]
+
+    MarketplaceScopes:
+      type: array
+      minItems: 5
+      maxItems: 5
+      uniqueItems: true
+      items:
+        type: string
+        enum: [CART_ITEMS, ORDERS, SHIPPING_TRACKING, PRICE_DELTA, DEAL_COUNTDOWN]
+
+    MarketplaceConnectRequest:
+      type: object
+      additionalProperties: false
+      required: [action, scopes]
+      properties:
+        action:
+          type: string
+          enum: [CONNECT]
+        scopes:
+          $ref: '#/components/schemas/MarketplaceScopes'
+
+    MarketplaceSyncRequest:
+      type: object
+      additionalProperties: false
+      required: [action, scopes, demoStartedAt]
+      properties:
+        action:
+          type: string
+          enum: [SYNC]
+        scopes:
+          $ref: '#/components/schemas/MarketplaceScopes'
+        demoStartedAt:
+          type: string
+          format: date-time
+          description: Mốc UTC của CONNECT. Đây là mốc đồng hồ demo, không phải thông tin xác thực.
+
+    MarketplaceAccount:
+      type: object
+      additionalProperties: false
+      required: [platform, shopUsername, connectionStatus, lastSyncedAt]
+      properties:
+        platform:
+          $ref: '#/components/schemas/MarketplacePlatform'
+        shopUsername:
+          type: string
+          pattern: '^demo-[a-z]+$'
+          example: demo-shopee
+        connectionStatus:
+          type: string
+          enum: [CONNECTED]
+          description: Snapshot chỉ tồn tại trong phiên đã kết nối.
+        lastSyncedAt:
+          type: string
+          format: date-time
+
+    SyncedCartItem:
+      type: object
+      additionalProperties: false
+      required: [id, platform, productName, quantity, currentPrice, previousPrice, priceChangeAmount, priceChangePercent, saleStartTime, saleEndTime]
+      properties:
+        id:
+          type: string
+          example: 'SHOPEE:headphones'
+        platform:
+          $ref: '#/components/schemas/MarketplacePlatform'
+        productName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        currentPrice:
+          type: integer
+          minimum: 0
+          description: Giá hiện tại theo VND nguyên.
+        previousPrice:
+          type: integer
+          minimum: 0
+          description: Giá so sánh theo VND nguyên.
+        priceChangeAmount:
+          type: integer
+          description: Giá hiện tại trừ giá trước, theo VND nguyên.
+          example: -150000
+        priceChangePercent:
+          type: number
+          nullable: true
+          description: Phần trăm có dấu, làm tròn một chữ số thập phân. Null khi giá trước là 0.
+        saleStartTime:
+          type: string
+          format: date-time
+        saleEndTime:
+          type: string
+          format: date-time
+
+    SyncedOrder:
+      type: object
+      additionalProperties: false
+      required: [platform, orderCode, status, shippingCarrier, trackingStatus, totalAmount, discountAmount]
+      properties:
+        platform:
+          $ref: '#/components/schemas/MarketplacePlatform'
+        orderCode:
+          type: string
+          example: SP-DEMO-1042
+        status:
+          type: string
+          enum: [PROCESSING, SHIPPED, COMPLETED]
+        shippingCarrier:
+          type: string
+        trackingStatus:
+          type: string
+          enum: [PICKUP_PENDING, IN_TRANSIT, DELIVERED]
+        totalAmount:
+          type: integer
+          minimum: 0
+          description: Số tiền đã trả theo VND nguyên.
+        discountAmount:
+          type: integer
+          minimum: 0
+          description: Số tiền tiết kiệm theo VND nguyên.
+
+    MarketplaceSnapshot:
+      type: object
+      additionalProperties: false
+      required: [mode, demoStartedAt, account, cartItems, orders]
+      properties:
+        mode:
+          type: string
+          enum: [MOCK]
+        demoStartedAt:
+          type: string
+          format: date-time
+        account:
+          $ref: '#/components/schemas/MarketplaceAccount'
+        cartItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncedCartItem'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncedOrder'
+
     ErrorResponse:
       type: object
       required:

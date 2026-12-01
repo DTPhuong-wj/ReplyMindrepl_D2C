@@ -13,6 +13,12 @@ erDiagram
     CONVERSATIONS ||--o{ AI_FEEDBACKS : "related to"
     MESSAGES ||--o{ AI_FEEDBACKS : "references draft of"
 
+    %% ADR-0007: mô hình logic. Demo Chương 5 không tạo bảng hay lưu dữ liệu vào MySQL.
+    BRANDS ||--o{ MARKETPLACE_ACCOUNTS : "scopes by tenant"
+    USERS ||--o{ MARKETPLACE_ACCOUNTS : "authorizes read access"
+    MARKETPLACE_ACCOUNTS ||--o{ SYNCED_CART_ITEMS : "projects cart"
+    MARKETPLACE_ACCOUNTS ||--o{ SYNCED_ORDERS : "projects orders"
+
     BRANDS {
         varchar(36) id PK "UUID thương hiệu (Tenant ID)"
         varchar(100) name "Tên thương hiệu D2C (e.g. Lumina Fashion)"
@@ -106,5 +112,41 @@ erDiagram
         float edit_distance_ratio "Tỷ lệ sai khác Levenshtein giữa draft và final"
         varchar(255) rejection_reason "Lý do từ chối (Wrong policy, Inappropriate tone, etc.)"
         datetime created_at "Thời điểm gửi feedback"
+    }
+
+    MARKETPLACE_ACCOUNTS {
+        varchar(36) id PK "ID kết nối nội bộ"
+        varchar(36) brand_id FK "Phạm vi thương hiệu khi triển khai thật"
+        varchar(36) owner_user_id FK "Người đã ủy quyền trong thương hiệu"
+        enum platform "SHOPEE, LAZADA, TIKI"
+        varchar(64) shop_username "Bí danh cửa hàng; demo dùng demo-shopee, demo-lazada, demo-tiki"
+        enum connection_status "CONNECTED, DISCONNECTED"
+        datetime last_synced_at "UTC; null trước lần đồng bộ đầu"
+    }
+
+    SYNCED_CART_ITEMS {
+        varchar(64) id PK "ID dòng giỏ trong snapshot"
+        varchar(36) marketplace_account_id FK "Phạm vi kết nối"
+        enum platform "SHOPEE, LAZADA, TIKI; khớp tài khoản"
+        varchar(160) product_name "Tên sản phẩm công khai"
+        int quantity "Số lượng trong giỏ"
+        bigint current_price "VND nguyên"
+        bigint previous_price "VND nguyên"
+        bigint price_change_amount "Giá hiện tại trừ giá trước, có dấu"
+        decimal price_change_percent "Phần trăm có dấu; null khi giá trước bằng 0"
+        datetime sale_start_time "UTC"
+        datetime sale_end_time "UTC; sau thời điểm bắt đầu"
+    }
+
+    SYNCED_ORDERS {
+        varchar(36) id PK "ID đơn đồng bộ nội bộ"
+        varchar(36) marketplace_account_id FK "Phạm vi kết nối"
+        enum platform "SHOPEE, LAZADA, TIKI; khớp tài khoản"
+        varchar(64) order_code "Duy nhất trong phạm vi kết nối"
+        enum status "PROCESSING, SHIPPED, COMPLETED"
+        varchar(100) shipping_carrier "Tên đơn vị vận chuyển"
+        enum tracking_status "PICKUP_PENDING, IN_TRANSIT, DELIVERED"
+        bigint total_amount "VND nguyên, số tiền đã trả"
+        bigint discount_amount "VND nguyên, số tiền tiết kiệm"
     }
 
