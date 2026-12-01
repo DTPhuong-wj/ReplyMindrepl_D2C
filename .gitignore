@@ -1,6 +1,7 @@
 # Dependencies and generated output at any depth
 node_modules/
 .next/
+*.node
 out/
 build/
 dist/
