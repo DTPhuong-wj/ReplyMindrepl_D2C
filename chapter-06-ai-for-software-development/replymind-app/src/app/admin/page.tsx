@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Archive, ArrowLeft, Bot, ChevronRight, CircleAlert, ClipboardList, Headphones, Inbox, Layers, LibraryBig, LogOut, Mail, MessageCircle, PanelRight, Phone, Send, ShoppingBag, Sparkles, ThumbsDown, ThumbsUp, UserRound, X, Zap } from "lucide-react";
+import { Archive, ArrowLeft, Bot, ChevronRight, CircleAlert, ClipboardList, Headphones, Inbox, Layers, LibraryBig, Link2, LogOut, Mail, MessageCircle, PanelRight, Phone, Send, ShoppingBag, Sparkles, ThumbsDown, ThumbsUp, UserRound, X, Zap } from "lucide-react";
 import { CitationBadges, MessageBubble, OrderCard } from "@/components/chat/OrderCard";
 import { apiJson, money, type ChatMessage, type CustomerContext, type OrderCardData, type ReplyDraft, type Ticket, type TicketStatus } from "@/types/chat";
 
@@ -102,6 +102,7 @@ export default function AdminPage() {
         <Link href="/admin" title="Tickets" aria-label="Tickets" aria-current="page" className="grid size-10 place-items-center rounded-xl bg-indigo-50 text-indigo-800"><Inbox size={19} /></Link>
         <Link href="/store" title="Cửa hàng mẫu" aria-label="Cửa hàng mẫu" className={rail}><ShoppingBag size={19} /></Link>
         <Link href="/kb" title="Kho chính sách" aria-label="Kho chính sách" className={rail}><LibraryBig size={19} /></Link>
+        <Link href="/marketplace-sync" title="Tích hợp sàn" aria-label="Tích hợp sàn" className={rail}><Link2 size={19} /></Link>
         <button type="button" title="Đăng xuất" aria-label="Đăng xuất" onClick={logout} className={rail + " mt-auto"}><LogOut size={18} /></button>
         {session && <div title={session.fullName} className="grid size-8 place-items-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-700">{initials(session.fullName)}</div>}
       </nav>
