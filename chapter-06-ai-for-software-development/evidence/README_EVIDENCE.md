@@ -1,5 +1,7 @@
 # HƯỚNG DẪN CHỤP ẢNH MINH CHỨNG DEMO — REPLYMIND CHƯƠNG 6
 
+> Tài liệu lịch sử: script chụp ảnh dùng tài khoản demo cố định đã được gỡ. Xem [hướng dẫn hiện hành](../../SETUP_GUIDE.md).
+
 <!-- ==============================================================================
 TÀI LIỆU HƯỚNG DẪN THU THẬP MINH CHỨNG TRỰC QUAN
 Dự án: ReplyMind - AI Co-pilot for D2C Customer Support
@@ -19,7 +21,7 @@ Thư mục `evidence/` lưu trữ toàn bộ ảnh chụp màn hình (screenshot
 
 ## Bộ ảnh Playwright của giao diện hiện tại
 
-Chạy từ `replymind-app/` với MySQL demo đã được khởi tạo và cổng 3000 đang trống.
+Chạy từ thư mục gốc repository với MySQL demo đã được khởi tạo và cổng 3000 đang trống.
 
 ```powershell
 npm ci

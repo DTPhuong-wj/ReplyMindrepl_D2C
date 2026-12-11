@@ -1,26 +1,125 @@
-# ReplyMind
+# ReplyMind D2C — AI-Powered Customer Support & Helpdesk
 
-AI Co-pilot chăm sóc khách hàng D2C. ReplyMind phân loại hội thoại, tra cứu đơn hàng và chính sách, rồi gợi ý bản nháp để nhân viên xem xét trước khi gửi.
+> AI Copilot hỗ trợ chăm sóc khách hàng cho thương hiệu D2C: kết nối storefront, hội thoại và dữ liệu đơn hàng MySQL với bàn làm việc ba cột cho nhân viên.
 
-Ứng dụng chạy tại `chapter-06-ai-for-software-development/replymind-app/`. Đây là app Next.js App Router duy nhất, gồm UI Tailwind, API, tích hợp LLM và schema Prisma MySQL.
+ReplyMind hỗ trợ phân loại yêu cầu, tra cứu đơn hàng, chuyển giao nhân viên và soạn bản nháp dựa trên chính sách cửa hàng. **Nhân viên xem xét và gửi phản hồi cho khách**; bản nháp AI không tự gửi.
 
-## Chạy cục bộ
+## 🎥 Minh chứng giao diện
 
-Cần Node.js và MySQL với một cơ sở dữ liệu phát triển riêng.
+Repository hiện chưa có video `docs/demo/replymind-e2e-demo.mp4`. [Bộ ảnh minh chứng Chương 6](chapter-06-ai-for-software-development/evidence/README_EVIDENCE.md) ghi lại giao diện và luồng demo tại thời điểm thực hiện; các ảnh này là tư liệu lịch sử và có thể khác giao diện hiện tại.
 
-```powershell
-cd chapter-06-ai-for-software-development/replymind-app
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-# Điền DATABASE_URL trong .env. Khóa LLM có thể để trống để chạy demo.
-npm ci
-npm run db:generate
-npm run db:push
-npm run db:seed
+## 🏗️ Kiến trúc & luồng hoạt động
+
+```mermaid
+flowchart LR
+    Customer[Khách hàng / Storefront] -->|Chat và đơn hàng| API[Next.js Route Handlers]
+    API --> Chat[Dịch vụ hội thoại]
+    Chat -->|Phân loại và chuyển giao| Inbox[Hàng đợi nhân viên]
+    Chat -->|Tra cứu / đổi địa chỉ đủ điều kiện| Orders[Dịch vụ đơn hàng]
+    Orders <--> DB[(MySQL qua Prisma)]
+    Chat <--> DB
+    Admin[Admin ba cột] -->|Xem và phản hồi| API
+    Admin -->|Yêu cầu bản nháp| Draft[Copilot]
+    Draft -->|Truy xuất chính sách theo từ khóa| DB
+    Draft --> LLM[OpenAI hoặc Gemini]
+    Draft -->|Nhân viên xem xét| Admin
+```
+
+### Các phân hệ chính
+
+- **Storefront & Chat Widget (`/store`)**: xem sản phẩm, tạo đơn hàng, tra cứu đơn và trao đổi với nhân viên. Danh sách đơn và tin nhắn lấy từ API kết nối MySQL. Giao diện hiện hỗ trợ một sản phẩm với số lượng được chọn trong mỗi đơn.
+- **Phân loại & chuyển giao**: backend dùng quy tắc và LLM để phân tích ý định, cảm xúc và ưu tiên; hội thoại cần hỗ trợ được chuyển sang `HUMAN_NEEDED`. Khi không thể phân tích, hệ thống chuyển cho nhân viên kiểm tra.
+- **Tra cứu chính sách & Copilot**: chọn bài viết đang hoạt động trong MySQL theo từ khóa, sau đó cung cấp ngữ cảnh cho LLM soạn bản nháp. Đây là truy xuất theo từ khóa, chưa phải tìm kiếm vector.
+- **Xử lý đơn hàng**: backend nhận diện mã đơn và yêu cầu đổi địa chỉ, kiểm tra quyền sở hữu và trạng thái trước khi cập nhật. Nhân viên có thể đổi địa chỉ, hủy đơn đủ điều kiện hoặc tạo yêu cầu hoàn tiền từ sidebar. Việc điều phối công cụ hiện dựa trên quy tắc backend; chưa triển khai giao thức function/tool calling của nhà cung cấp LLM.
+- **Agent Workspace (`/admin`)**: inbox, hội thoại và hồ sơ khách/đơn hàng theo bố cục ba cột; hỗ trợ tóm tắt, thông tin công cụ, ghi chú nội bộ và gửi phản hồi. Widget và workspace dùng polling để cập nhật tin nhắn.
+- **Đăng ký & phân quyền**: khách đăng ký tại `/register`, đăng nhập tại `/login`; phiên cookie được lưu dạng hash trong MySQL. API quản trị yêu cầu tài khoản `ADMIN`, còn khách chỉ truy cập hội thoại và đơn hàng gắn với tài khoản của mình.
+
+## 🛠️ Công nghệ sử dụng
+
+| Tầng hệ thống | Công nghệ |
+| --- | --- |
+| Frontend & UI | Next.js App Router, React, TypeScript, Tailwind CSS, Lucide |
+| Backend & API | Next.js Route Handlers, Zod |
+| Database & ORM | MySQL, Prisma |
+| AI | OpenAI hoặc Gemini; truy xuất chính sách theo từ khóa |
+| Kiểm thử | Playwright; TypeScript và Next.js build |
+
+## 🚀 Cài đặt & chạy cục bộ
+
+### 1. Yêu cầu
+
+- Node.js 20 trở lên và npm.
+- MySQL đang chạy, với database và tài khoản được cấp quyền.
+- Khóa OpenAI hoặc Gemini để sử dụng các chức năng cần LLM. Khi nhà cung cấp không khả dụng, hệ thống không tạo bản nháp giả và chuyển tin nhắn cần phân tích cho nhân viên.
+
+### 2. Clone & cài đặt
+
+```bash
+git clone https://github.com/DTPhuong-wj/ReplyMindrepl_D2C.git
+cd ReplyMindrepl_D2C
+npm install
+```
+
+### 3. Cấu hình môi trường
+
+Sao chép `.env.example` thành `.env` ở thư mục gốc, rồi điền `DATABASE_URL` và ít nhất một trong `OPENAI_API_KEY` hoặc `GEMINI_API_KEY`. Nếu có nhiều thương hiệu đang hoạt động, đặt `REPLYMIND_BRAND_CODE` để xác định thương hiệu dùng khi đăng ký. Giữ `.env` ngoài Git.
+
+```bash
+# macOS / Linux
+cp .env.example .env
+```
+
+Trên PowerShell, dùng `Copy-Item .env.example .env`.
+
+### 4. Đồng bộ schema & chuẩn bị dữ liệu
+
+```bash
+npx prisma generate
+npx prisma db push
+```
+
+`prisma db push` thay đổi schema database được cấu hình: kiểm tra đúng database và thông báo của Prisma trước khi tiếp tục. Nhập dữ liệu cửa hàng được cấp quyền vào MySQL. `npm run db:seed` hiện **chỉ kiểm tra số lượng bản ghi hiện có**, không tạo sản phẩm, khách hàng, đơn hàng hay chính sách mẫu.
+
+Để tạo một admin và hai khách hàng kiểm thử bằng mật khẩu được cung cấp qua biến môi trường, xem [hướng dẫn khởi tạo tài khoản](SETUP_GUIDE.md#tài-khoản-và-hội-thoại). Script không ghi đè mật khẩu hoặc quyền của tài khoản đã tồn tại.
+
+### 5. Khởi chạy
+
+```bash
 npm run dev
 ```
 
-Trên laptop, mở `/login`, chọn **Nhân viên** để vào `/admin`. Trên điện thoại cùng Wi-Fi, mở `http://<IP-LAN-laptop>:3000/store` và chọn một khách demo. Cửa hàng và helpdesk dùng chung MySQL. Chi tiết cấu hình và kịch bản demo nằm trong [hướng dẫn cài đặt](SETUP_GUIDE.md).
+- Storefront & Chat Widget: [http://localhost:3000/store](http://localhost:3000/store)
+- Đăng ký khách hàng: [http://localhost:3000/register](http://localhost:3000/register)
+- Đăng nhập: [http://localhost:3000/login](http://localhost:3000/login)
+- Agent Workspace: [http://localhost:3000/admin](http://localhost:3000/admin)
 
-Xem [hướng dẫn kiểm thử và kịch bản demo phía khách hàng](docs/user-test-and-demo-guide.md).
+## ✅ Kiểm tra
 
-Các thư mục `chapter-01-*` đến `chapter-06-*` lưu tài liệu, thiết kế và minh chứng theo chương. Kho [prompts](prompts/README.md) lưu prompt và nhật ký phát triển.
+```bash
+npx tsc --noEmit
+npm run build
+```
+
+[Hướng dẫn cài đặt](SETUP_GUIDE.md) có kịch bản đăng ký, chat hai chiều và câu lệnh kiểm tra MySQL. Script `scripts/verify-auth-chat.mjs` chạy kiểm thử tích hợp với server, MySQL và tài khoản kiểm thử đã cấu hình; script tạo bản ghi kiểm thử và không tự xóa chúng.
+
+## 📁 Cấu trúc thư mục chính
+
+```text
+replymind/
+├── prisma/
+│   ├── schema.prisma             # Schema MySQL
+│   ├── seed.ts                   # Kiểm tra dữ liệu hiện có
+│   └── bootstrap-accounts.ts     # Tạo tài khoản kiểm thử từ môi trường
+├── src/
+│   ├── app/                      # Storefront, admin và API routes
+│   ├── components/               # Thành phần giao diện dùng chung
+│   ├── lib/                      # Phiên đăng nhập, Prisma và AI
+│   ├── services/                 # Dịch vụ hội thoại và đơn hàng
+│   └── types/                    # Hợp đồng dữ liệu
+├── scripts/                      # Kiểm tra điều kiện và tích hợp
+├── docs/                         # Hướng dẫn và báo cáo kỹ thuật
+├── chapter-*/                    # Tài liệu, thiết kế và minh chứng theo chương
+└── prompts/                      # Prompt và nhật ký phát triển
+```
+
+Xem thêm [báo cáo rà soát MySQL](docs/mysql-real-data-audit.md) và [kho prompt](prompts/README.md). Demo tích hợp đa sàn hiện chưa có kết nối thực tế.

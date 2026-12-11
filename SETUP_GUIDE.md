@@ -1,60 +1,48 @@
 # Cài đặt và chạy ReplyMind
 
-Thực hiện các lệnh npm và Prisma từ [app Chương 6](chapter-06-ai-for-software-development/replymind-app/). Thư mục này chứa App Router, lockfile, schema MySQL và seed. Dùng cơ sở dữ liệu MySQL dành riêng cho phát triển hoặc demo khi đẩy schema và nạp dữ liệu.
-
-## 1. Cài đặt và cấu hình
+Thực hiện lệnh tại gốc repository với Node.js, MySQL và dữ liệu cửa hàng đã được cấp quyền.
 
 ```powershell
-cd chapter-06-ai-for-software-development/replymind-app
-npm ci
+npm install
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-Trên macOS hoặc Linux, dùng `test -f .env || cp .env.example .env`.
-
-| Biến | Công dụng |
-|---|---|
-| `DATABASE_URL` | Chuỗi kết nối MySQL của Prisma. Tạo cơ sở dữ liệu và điền thông tin kết nối của môi trường phát triển. |
-| `OPENAI_API_KEY` | Tùy chọn. App dùng OpenAI khi có biến này. |
-| `GEMINI_API_KEY` | Tùy chọn. App dùng Gemini khi chỉ có khóa Gemini. |
-| `JWT_SECRET` | Chuỗi bí mật ngẫu nhiên ít nhất 32 ký tự cho phiên đăng nhập. Bắt buộc với `npm run start`. |
-| `REPLYMIND_DEMO_MODE` | Mặc định bật khi chạy `npm run dev`. Đặt `false` để tắt đăng nhập nhanh. Chỉ bật trên MySQL demo. |
-| `REPLYMIND_DEMO_PASSWORD` | Tùy chọn nếu cần đăng nhập tài khoản seed bằng mật khẩu. Nếu để trống, dùng nút đăng nhập nhanh trong môi trường demo. |
-
-Khi cả hai khóa LLM để trống, app vẫn phân loại yêu cầu phổ biến, tra cứu đơn hàng và soạn bản nháp từ chính sách MySQL. Git bỏ qua `.env` và theo dõi `.env.example`.
-
-## 2. Khởi tạo MySQL và chạy app
-
-```powershell
-npm run db:generate
-npm run db:push
+# Cấu hình DATABASE_URL và ít nhất một khóa OPENAI_API_KEY hoặc GEMINI_API_KEY.
+npx prisma generate
+npx prisma db push
 npm run db:seed
 npm run dev
 ```
 
-| Đường dẫn | Luồng |
-|---|---|
-| `/login` | Đăng nhập và chọn vai trò demo. |
-| `/admin` | Xử lý ticket, quản lý đơn hàng và duyệt bản nháp trước khi gửi. |
-| `/store` | Cửa hàng Lumina, tài khoản demo và chat widget. |
-| `/kb` | Quản lý cơ sở tri thức. |
-| `/dashboard` | Theo dõi hoạt động hỗ trợ khách hàng. |
+`db push` cập nhật schema; kiểm tra bản sao lưu và thông báo của Prisma trước khi chấp nhận bất kỳ thay đổi mất dữ liệu nào. `db:seed` chỉ kiểm tra số lượng bản ghi hiện có, không tạo hoặc ghi đè khách hàng, sản phẩm, đơn hàng hoặc chính sách. Cần nhập dữ liệu thật từ nguồn được phép trước khi chạy. Sau khi thêm cột tồn kho, giá trị mặc định là 0; cập nhật bằng tồn kho thực tế trước khi nhận đơn.
 
-Trên laptop, mở `http://localhost:3000/login`, chọn **Nhân viên** để vào `/admin`. Trên điện thoại cùng Wi-Fi, mở `http://<IP-LAN-laptop>:3000/store`. Widget kiểm tra tin nhắn mới mỗi 1,5 giây khi mở.
+Đăng nhập bằng email và mật khẩu của tài khoản đang hoạt động trong MySQL. Khách truy cập `/store`; nhân viên dùng `/admin`. Tài khoản và phiên được phân tách theo vai trò. AI chỉ soạn bản nháp để nhân viên xem xét trước khi gửi. Khi nhà cung cấp AI không khả dụng, hệ thống chuyển tin nhắn cần phân tích cho nhân viên và hiển thị lỗi khi yêu cầu bản nháp.
 
-- Chọn **Khách Hàng Demo** rồi gửi “Đổi địa chỉ đơn #ORD-103 sang 123 Nguyễn Trãi, Quận 1, TP.HCM”. Tool chỉ cập nhật đơn của khách đang đăng nhập khi ticket còn do AI xử lý và đơn đang chờ xác nhận. Helpdesk hiển thị địa chỉ mới khi đồng bộ.
-- Chọn **Nguyễn Văn An** rồi gửi “Tôi rất bức xúc, hãy hoàn tiền đơn #ORD-102”. Ticket được đưa vào nhóm **Cần nhân viên**. Nhân viên có thể bấm **Hoàn tiền** để tạo yêu cầu và gửi thông báo vào hội thoại.
-- Trong helpdesk, bấm **Gợi ý AI** để điền bản nháp có nguồn. Nhân viên xem lại và bấm **Gửi**. Các đường dẫn cũ `/workspace` và `/customer` chuyển về trang tương ứng.
+## Tài khoản và hội thoại
 
-Nếu Prisma báo lỗi kết nối, kiểm tra máy chủ MySQL, cổng và quyền của tài khoản trong `DATABASE_URL`. Nếu điện thoại không mở được demo, kiểm tra địa chỉ LAN, mạng Wi-Fi và quyền truy cập cổng của máy phát triển. Các bước demo và thiết kế lịch sử nằm trong tài liệu của [Chương 5](chapter-05-ai-for-software-design-architecture/docs/software-architecture.md) và [Chương 6](chapter-06-ai-for-software-development/docs/implementation-plan.md).
+- `/register` tạo tài khoản khách với mật khẩu tối thiểu 12 ký tự, tối đa 72 byte UTF-8. Khi có nhiều thương hiệu đang hoạt động, đặt `REPLYMIND_BRAND_CODE` để chọn thương hiệu đăng ký. `/login` điều hướng khách tới `/store` và admin tới `/admin`.
+- Quyền trong database là `CUSTOMER` và `ADMIN`; API trả `user` và `admin` tương ứng. Các vai trò nhân viên cũ không tự có quyền admin. Mật khẩu được băm bằng bcrypt; phiên cookie ngẫu nhiên được lưu dưới dạng hash trong `auth_sessions`, kiểm tra trạng thái tài khoản ở mỗi yêu cầu và bị thu hồi khi đăng xuất. Khách đăng xuất qua `POST /api/auth/logout?audience=customer`; admin dùng `POST /api/auth/logout`.
+- `GET /api/conversations?audience=customer` chỉ trả hội thoại gắn với tài khoản hiện tại. Chọn hội thoại qua nút lịch sử trong widget; tin nhắn đồng bộ theo chu kỳ polling. Admin xem inbox trong `/admin`. Hội thoại và đơn hàng cũ chưa có `customer_id` không tự gán cho khách theo email để tránh lộ dữ liệu; cần đối chiếu chủ sở hữu trước khi liên kết.
+- Để tạo tài khoản kiểm thử, cung cấp các biến `SEED_BRAND_CODE`, `SEED_BRAND_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_USER1_EMAIL`, `SEED_USER1_PASSWORD`, `SEED_USER2_EMAIL`, `SEED_USER2_PASSWORD` trong tệp môi trường riêng rồi chạy:
 
-## 3. Kiểm tra mã nguồn
+  ```powershell
+  node --env-file=.env --env-file=.env.accounts.local node_modules/tsx/dist/cli.mjs prisma/bootstrap-accounts.ts
+  ```
+
+  Script dùng upsert, không đổi mật khẩu hay quyền tài khoản sẵn có, và tạo hai hội thoại kiểm thử. `.env.accounts.local` phải được giữ riêng và không commit. Script không tạo đơn hàng hoặc sản phẩm giả.
+
+Kiểm tra hai chiều: đăng ký tại `/register`; trên `/store` mở chat và gửi tin. Trong phiên trình duyệt riêng, đăng nhập admin tại `/login`, chọn ticket của khách tại `/admin` và gửi phản hồi. Quay lại widget khách để xem phản hồi. Kiểm thử tự động với tài khoản đã cấu hình:
 
 ```powershell
-npx prisma validate
-npx tsc --noEmit
-npm run build
-npm run start
+node --env-file=.env --env-file=.env.accounts.local scripts/verify-auth-chat.mjs
 ```
 
-`prisma validate` xác nhận schema và cấu hình. Chạy luồng demo ở trên với MySQL đã seed để kiểm tra dữ liệu, AI Tool Calling và thao tác phê duyệt.
+Script kiểm thử tạo một khách và các tin nhắn kiểm thử trong database, không xóa chúng. Kiểm tra dữ liệu bằng MySQL:
+
+```sql
+SELECT id, email, role, status FROM users;
+SELECT id, customer_id, status, last_message_at FROM conversations;
+SELECT order_code, customer_id, status FROM orders;
+SELECT conversation_id, sender_id, sender_type, content, sent_at FROM messages ORDER BY sent_at DESC;
+SELECT user_id, expires_at FROM auth_sessions;
+```
+
+`/marketplace-sync` chưa có tích hợp sàn thực tế và không hiển thị dữ liệu giả. Tham khảo [báo cáo rà soát và câu lệnh SQL](docs/mysql-real-data-audit.md).

@@ -14,7 +14,6 @@ git branch --show-current
 Kết quả nhánh phải là `feat/ch5-ecommerce-sync-design`. Nếu đang ở nhánh khác, dừng để kiểm tra workspace trước khi tiếp tục.
 
 ```powershell
-Set-Location 'chapter-06-ai-for-software-development/replymind-app'
 if (-not (Test-Path -LiteralPath 'node_modules/next/package.json')) { npm ci }
 npm run dev -- --port 3000
 ```
@@ -97,7 +96,7 @@ Lưu đúng 5 ảnh vào thư mục `chapter-05-ai-for-software-design-architect
 
 ## 4. Pre-flight Check
 
-Từ `replymind-app/`, chạy kiểm tra kiểu. Mở terminal riêng khi server còn chạy và kiểm tra route.
+Từ thư mục gốc repository, chạy kiểm tra kiểu. Mở terminal riêng khi server còn chạy và kiểm tra route.
 
 ```powershell
 npx tsc --noEmit
