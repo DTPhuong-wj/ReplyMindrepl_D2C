@@ -5,7 +5,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const brand = await prisma.brand.findFirst({ where: { status: "ACTIVE" }, select: { id: true } });
+    const brandCode = process.env.REPLYMIND_BRAND_CODE;
+    const brand = await prisma.brand.findFirst({ where: { status: "ACTIVE", ...(brandCode ? { code: brandCode } : {}) }, select: { id: true } });
     if (!brand) return NextResponse.json([]);
 
     const products = await prisma.product.findMany({
@@ -29,7 +30,7 @@ export async function GET() {
     return NextResponse.json(products);
   } catch {
     console.error("[Products] Lookup failed");
-    return NextResponse.json({ error: "Không tải được danh sách sản phẩm từ MySQL." }, { status: 500 });
+    return NextResponse.json({ error: "Không tải được danh sách sản phẩm từ cơ sở dữ liệu." }, { status: 500 });
   }
 }
 

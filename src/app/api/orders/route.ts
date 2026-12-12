@@ -13,7 +13,7 @@ const checkoutSchema = z.object({
   phone: z.string().trim().regex(/^\+?\d{8,15}$/),
 }).strict();
 
-/** Create a customer order using the current price and stock in MySQL. */
+/** Create a customer order using the current price and stock in the database. */
 export async function POST(req: NextRequest) {
   const customer = await getCustomerSession();
   if (!customer) return NextResponse.json({ error: "Vui lòng đăng nhập bằng tài khoản khách hàng." }, { status: 401 });
@@ -30,7 +30,11 @@ export async function POST(req: NextRequest) {
       await tx.user.update({ where: { id: account.id }, data: { phone: input.data.phone } });
       return tx.order.create({ data: {
         brandId: customer.brandId,
-        orderCode: `ORD-${randomInt(100000000000, 999999999999)}`,
+        platform: "WEBSITE",
+        canSelfModify: true,
+        customerPhone: input.data.phone,
+        customerEmail: account.email,
+        orderCode: `WEB-${randomInt(100000000000, 999999999999)}`,
         customerName: account.fullName,
         customerIdentifier: account.email,
         customerId: account.id,

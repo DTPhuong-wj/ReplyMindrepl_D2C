@@ -1,5 +1,5 @@
-/** Read-only checks for the real MySQL and LLM prerequisites for an E2E demo. */
-import { PrismaClient } from "@prisma/client";
+/** Read-only checks for database and LLM prerequisites for an E2E demo. */
+import { createDbClient } from "./db-client.mjs";
 
 const issues = [];
 if (!process.env.DATABASE_URL) issues.push("DATABASE_URL chưa được cấu hình.");
@@ -8,7 +8,7 @@ if (!process.env.OPENAI_API_KEY && !process.env.GEMINI_API_KEY) {
 }
 
 if (process.env.DATABASE_URL) {
-  const db = new PrismaClient();
+  const db = createDbClient();
   try {
     const [customers, pending, dispatched, products] = await Promise.all([
       db.user.count({ where: { role: "CUSTOMER", status: "ACTIVE" } }),
@@ -16,8 +16,8 @@ if (process.env.DATABASE_URL) {
       db.order.count({ where: { status: { in: ["SHIPPING", "DELIVERED"] } } }),
       db.product.count(),
     ]);
-    console.log(`MySQL: ${customers} khách hàng, ${pending} đơn PENDING, ${dispatched} đơn SHIPPING/DELIVERED, ${products} sản phẩm.`);
-    if (!customers || !pending || !dispatched || !products) issues.push("MySQL thiếu dữ liệu tối thiểu cho demo.");
+    console.log(`Cơ sở dữ liệu: ${customers} khách hàng, ${pending} đơn PENDING, ${dispatched} đơn SHIPPING/DELIVERED, ${products} sản phẩm.`);
+    if (!customers || !pending || !dispatched || !products) issues.push("Cơ sở dữ liệu thiếu dữ liệu tối thiểu cho demo.");
     if (customers && pending) {
       const candidates = await db.user.findMany({
         where: { role: "CUSTOMER", status: "ACTIVE" },
@@ -34,7 +34,7 @@ if (process.env.DATABASE_URL) {
       if (!linked) issues.push("Không có đơn PENDING liên kết với khách hàng đang hoạt động và có mã ORD- hợp lệ.");
     }
   } catch (error) {
-    issues.push(`Không thể kiểm tra MySQL (${error.code ?? error.errorCode ?? "lỗi kết nối hoặc schema"}).`);
+    issues.push(`Không thể kiểm tra cơ sở dữ liệu (${error.code ?? error.errorCode ?? "lỗi kết nối hoặc schema"}).`);
   } finally {
     await db.$disconnect();
   }

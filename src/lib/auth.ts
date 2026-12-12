@@ -1,4 +1,4 @@
-/** Revocable MySQL-backed sessions and customer ownership scopes. */
+/** Revocable database-backed sessions and customer ownership scopes. */
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, Role } from "@prisma/client";
 import { cookies } from "next/headers";
@@ -26,12 +26,12 @@ export async function createSession(userId: string): Promise<string> {
 }
 
 export async function revokeSession(cookieName: string): Promise<void> {
-  const token = cookies().get(cookieName)?.value;
+  const token = (await cookies()).get(cookieName)?.value;
   if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) await prisma.authSession.deleteMany({ where: { tokenHash: digest(token) } });
 }
 
 export async function getSession(cookieName = SESSION_COOKIE_NAME): Promise<SessionUser | null> {
-  const token = cookies().get(cookieName)?.value;
+  const token = (await cookies()).get(cookieName)?.value;
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const session = await prisma.authSession.findUnique({
     where: { tokenHash: digest(token) },

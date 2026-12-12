@@ -1,7 +1,7 @@
 /** Verify existing real records without inventing or overwriting customer data. */
-import { PrismaClient } from "@prisma/client";
+import { createDbClient } from "../scripts/db-client.mjs";
 
-const prisma = new PrismaClient();
+const prisma = createDbClient();
 
 async function main(): Promise<void> {
   const [customers, products, pending, shipping, delivered, knowledge] = await Promise.all([
@@ -14,12 +14,12 @@ async function main(): Promise<void> {
   ]);
   console.log(JSON.stringify({ customers, products, pending, shipping, delivered, knowledge }));
   if (customers < 3 || products < 4 || !pending || !shipping || !delivered || !knowledge) {
-    throw new Error("MySQL chưa có đủ dữ liệu thực tế; hãy nhập dữ liệu từ nguồn được ủy quyền.");
+    throw new Error("Cơ sở dữ liệu chưa có đủ dữ liệu thực tế; hãy nhập dữ liệu từ nguồn được ủy quyền.");
   }
   console.log("Đã kiểm tra số lượng bản ghi hiện có; không tạo hoặc sửa dữ liệu.");
 }
 
 main().catch(() => {
-  console.error("Không thể xác minh dữ liệu MySQL hoặc dữ liệu hiện có chưa đầy đủ.");
+  console.error("Không thể xác minh cơ sở dữ liệu hoặc dữ liệu hiện có chưa đầy đủ.");
   process.exitCode = 1;
 }).finally(async () => { await prisma.$disconnect(); });

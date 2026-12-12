@@ -5,7 +5,7 @@ import { conversationScope, type SessionUser } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { orderItemSchema, type CustomerContext, type OrderCardData } from "@/types/chat";
 
-type OrderChange = { action: "address"; address: string } | { action: "cancel" } | { action: "refund"; reason: string };
+type OrderChange = { action: "address"; address: string } | { action: "cancel" } | { action: "refund"; reason: string } | { action: "partial_refund"; reason: string; amount: number };
 
 interface ChangeOrderInput {
   actor: SessionUser;
@@ -41,6 +41,9 @@ export function toOrderCard(order: Order, refundRequested = false): OrderCardDat
     shippingNote: order.shippingNote,
     shippingAddress: order.shippingAddress,
     refundRequested,
+    platform: order.platform,
+    externalOrderId: order.externalOrderId,
+    externalShopName: order.externalShopName,
   };
 }
 
@@ -122,10 +125,15 @@ export async function changeOrder(input: ChangeOrderInput): Promise<ChangeOrderR
     };
     const order = await tx.order.findFirst({ where });
     if (!order) return { error: "Không tìm thấy đơn hàng của khách này.", status: 404 };
+    if (order.platform !== "WEBSITE") return { error: "Đơn từ nguồn bên ngoài cần nhân viên xử lý; dữ liệu nhập không đồng bộ với sàn.", status: 409 };
+    if ((change.action === "address" || change.action === "cancel") && !order.canSelfModify) return { error: "Đơn hàng cần nhân viên kiểm tra trước khi thay đổi.", status: 409 };
     if (change.action === "address" && order.shippingAddress === change.address) return { order: toOrderCard(order) };
+    if (change.action === "partial_refund" && (!Number.isSafeInteger(change.amount) || change.amount <= 0 || change.amount >= order.totalAmount)) {
+      return { error: "Số tiền hoàn một phần phải lớn hơn 0 và nhỏ hơn tổng giá trị đơn.", status: 409 };
+    }
 
-    const eligible = change.action === "address" ? ["PENDING"] as const
-      : change.action === "cancel" ? ["PENDING"] as const : ["DELIVERED", "SHIPPING"] as const;
+    const eligible = change.action === "address" ? ["PENDING", "PAID"] as const
+      : change.action === "cancel" ? ["PENDING", "PAID"] as const : ["DELIVERED", "SHIPPING", "SHIPPED", "OUT_FOR_DELIVERY"] as const;
     // The conditional update also serializes refunds or edits for the same order.
     const claim = await tx.order.updateMany({
       where: { ...where, id: order.id, status: { in: [...eligible] } },
@@ -155,12 +163,14 @@ export async function changeOrder(input: ChangeOrderInput): Promise<ChangeOrderR
       content = `Nhân viên đã hủy đơn ${reference} theo yêu cầu.`;
     } else {
       await tx.refundTicket.create({
-        data: { brandId: order.brandId, orderId: order.id, conversationId, reason: change.reason, refundAmount: order.totalAmount },
+        data: { brandId: order.brandId, orderId: order.id, conversationId, reason: change.reason, refundAmount: change.action === "partial_refund" ? change.amount : order.totalAmount },
       });
-      content = `Đã tạo yêu cầu hoàn tiền cho đơn ${reference}. Nhân viên sẽ thông báo khi hoàn tất.`;
+      content = change.action === "partial_refund"
+        ? `Đã tạo yêu cầu hoàn tiền một phần ${change.amount.toLocaleString("vi-VN")} ₫ cho đơn ${reference}. Nhân viên sẽ thông báo khi hoàn tất.`
+        : `Đã tạo yêu cầu hoàn tiền cho đơn ${reference}. Nhân viên sẽ thông báo khi hoàn tất.`;
     }
     const updated = await tx.order.findUniqueOrThrow({ where: { id: order.id } });
-    const card = toOrderCard(updated, change.action === "refund" || Boolean(existingRefund));
+    const card = toOrderCard(updated, change.action === "refund" || change.action === "partial_refund" || Boolean(existingRefund));
     // Staff explicitly approves the notification by submitting the order action.
     if (actor.role !== "CUSTOMER") {
       const message = await tx.message.create({

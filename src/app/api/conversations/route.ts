@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { conversationScope, getCustomerSession, getStaffSession, staffAuthStatus } from "@/lib/auth";
@@ -10,6 +11,7 @@ const closed = ["CLOSED", "RESOLVED"] as const;
 function displayStatus(status: string, urgency: string, sentiment: string | null): TicketStatus {
   if (status === "CLOSED" || status === "RESOLVED") return "CLOSED";
   if (status === "HUMAN_NEEDED" || urgency === "URGENT" || sentiment === "ANGRY" || sentiment === "FRUSTRATED") return "HUMAN_NEEDED";
+  if (status === "OPEN" || status === "PENDING") return "OPEN";
   return "BOT_ACTIVE";
 }
 
@@ -37,10 +39,10 @@ export async function GET(req: NextRequest) {
       include: { messages: { orderBy: { sentAt: "desc" }, take: 1, select: { content: true, aiMetadata: true } } },
       orderBy: { lastMessageAt: "desc" },
     });
-    const tickets = rows.map(({ id, customerName, channel, status, priority, latestIntent, latestSentiment, aiSummary, lastMessageAt, messages }) => {
+    const tickets = rows.map(({ id, customerName, channel, platform, externalShopName, status, priority, latestIntent, latestSentiment, aiSummary, lastMessageAt, messages }) => {
       const legacySummary = z.object({ summary_reason: z.string() }).safeParse(messages[0]?.aiMetadata);
       return {
-        id, customerName, channel, priority, latestIntent, latestSentiment, lastMessageAt,
+        id, customerName, channel, platform, externalShopName, priority, latestIntent, latestSentiment, lastMessageAt,
         status: displayStatus(status, priority, latestSentiment),
         aiSummary: aiSummary ?? (legacySummary.success ? legacySummary.data.summary_reason : null),
         lastMessagePreview: messages[0]?.content.slice(0, 140) ?? "",
@@ -57,7 +59,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await getCustomerSession();
   if (!user) return NextResponse.json({ error: "Hãy chọn tài khoản khách hàng." }, { status: 401 });
-  const body = z.object({}).strict().safeParse(await req.json().catch(() => null));
+  const body = z.object({ newConversation: z.boolean().optional() }).strict().safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Yêu cầu hội thoại không hợp lệ." }, { status: 400 });
 
   try {
@@ -69,14 +71,15 @@ export async function POST(req: NextRequest) {
         select: { id: true },
         orderBy: { lastMessageAt: "desc" },
       });
-      return existing ?? tx.conversation.create({
-        data: { brandId: user.brandId, customerId: user.id, customerName: user.fullName, customerIdentifier: user.email },
+      return (!body.data.newConversation && existing) || tx.conversation.create({
+        data: { brandId: user.brandId, customerId: user.id, customerName: user.fullName, customerIdentifier: user.email, platform: "WEBSITE" },
         select: { id: true },
       });
     }, { isolationLevel: "ReadCommitted" });
     return NextResponse.json(conversation);
-  } catch {
-    console.error("[Conversations] Customer conversation unavailable");
+  } catch (error) {
+    const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : error instanceof Error ? error.name : "UNKNOWN";
+    console.error("[Conversations] Customer conversation unavailable:", code);
     return NextResponse.json({ error: "Không mở được hội thoại." }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
-/** Integration check against a real ReplyMind server and MySQL; creates test records. */
+/** Integration check against a real ReplyMind server and database; creates test records. */
 import { randomBytes } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { createDbClient } from "./db-client.mjs";
 import { request } from "playwright";
 
 const baseURL = process.env.AUTH_TEST_BASE_URL ?? "http://127.0.0.1:3000";
@@ -10,10 +10,10 @@ const otherEmail = process.env.SEED_USER2_EMAIL;
 const otherPassword = process.env.SEED_USER2_PASSWORD;
 if (!adminEmail || !adminPassword || !otherEmail || !otherPassword) throw new Error("Thiếu cấu hình tài khoản kiểm thử.");
 
-const db = new PrismaClient();
-const admin = await request.newContext({ baseURL });
-const customer = await request.newContext({ baseURL });
-const other = await request.newContext({ baseURL });
+const db = createDbClient();
+const admin = await request.newContext({ baseURL, timeout: 90000 });
+const customer = await request.newContext({ baseURL, timeout: 90000 });
+const other = await request.newContext({ baseURL, timeout: 90000 });
 const email = `integration-${randomBytes(8).toString("hex")}@replymind.test`;
 const password = randomBytes(24).toString("base64url");
 const marker = randomBytes(5).toString("hex");
@@ -30,7 +30,7 @@ try {
   expect(response.status() === 409, "Chưa chặn email trùng");
   expect((await customer.get("/api/conversations")).status() === 403, "Khách có quyền đọc inbox quản trị");
   response = await customer.post("/api/conversations", { data: {} });
-  expect(response.ok(), "Không tạo được hội thoại");
+  expect(response.ok(), `Không tạo được hội thoại (HTTP ${response.status()})`);
   const conversation = await response.json();
   const customerText = `Tin nhắn kiểm thử ${marker}`;
   response = await customer.post("/api/messages", { data: { conversationId: conversation.id, senderType: "CUSTOMER", content: customerText } });
@@ -49,17 +49,17 @@ try {
   const messages = await response.json();
   expect(messages.some((item) => item.content === customerText) && messages.some((item) => item.content === adminText), "Tin nhắn hai chiều chưa đồng bộ");
   const stored = await db.conversation.findUnique({ where: { id: conversation.id }, include: { messages: true } });
-  expect(stored?.customerId === registered.user.id && stored.messages.some((m) => m.content === customerText && m.senderId === registered.user.id) && stored.messages.some((m) => m.content === adminText && m.senderType === "AGENT" && m.senderId), "MySQL chưa lưu đúng tài khoản hoặc tin nhắn");
+  expect(stored?.customerId === registered.user.id && stored.messages.some((m) => m.content === customerText && m.senderId === registered.user.id) && stored.messages.some((m) => m.content === adminText && m.senderType === "AGENT" && m.senderId), "Cơ sở dữ liệu chưa lưu đúng tài khoản hoặc tin nhắn");
   const storage = await customer.storageState();
   const sessionCookie = storage.cookies.find((cookie) => cookie.name === "replymind_customer");
   expect(Boolean(sessionCookie), "Không có cookie phiên khách");
   response = await customer.post("/api/auth/logout?audience=customer");
   expect(response.ok() && (await customer.get("/api/auth/me?audience=customer")).status() === 401, "Đăng xuất không thành công");
-  const replay = await request.newContext({ baseURL, extraHTTPHeaders: { Cookie: `${sessionCookie.name}=${sessionCookie.value}` } });
+  const replay = await request.newContext({ baseURL, timeout: 90000, extraHTTPHeaders: { Cookie: `${sessionCookie.name}=${sessionCookie.value}` } });
   try { expect((await replay.get("/api/auth/me?audience=customer")).status() === 401, "Phiên đã đăng xuất vẫn dùng được"); } finally { await replay.dispose(); }
   response = await customer.post("/api/auth/login", { data: { email, password } });
   expect(response.ok() && (await response.json()).user.role === "user", "Không đăng nhập lại được sau đăng ký");
-  console.log("Đạt: đăng ký, phân quyền, cách ly hội thoại, chat hai chiều, MySQL và thu hồi phiên.");
+  console.log("Đạt: đăng ký, phân quyền, cách ly hội thoại, chat hai chiều, database và thu hồi phiên.");
 } finally {
   await Promise.all([customer.dispose(), admin.dispose(), other.dispose(), db.$disconnect()]);
 }
