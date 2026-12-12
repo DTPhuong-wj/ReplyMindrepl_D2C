@@ -6,44 +6,11 @@ ReplyMind hỗ trợ phân loại yêu cầu, tra cứu đơn hàng, chuyển gi
 
 ## Video Demo
 
-Video demo đã biên tập: [replymind-d2c-demo-edited.mp4](docs/demo/replymind-d2c-demo-edited.mp4), thời lượng **05:23**. Bản gốc có thuyết minh [replymind-d2c-demo-voiced.mp4](docs/demo/replymind-d2c-demo-voiced.mp4) dài 06:36 vẫn được giữ lại. [Script quay](scripts/record-demo.mjs) tạo `docs/demo/replymind-d2c-demo.webm`; [script thuyết minh](scripts/narrate-demo.ts) ghép bản MP4. Video được Git bỏ qua vì có thể chứa dữ liệu khách hàng và có kích thước lớn, nên liên kết chỉ hoạt động trên máy có tệp video. [Ảnh Chương 6](chapter-06-ai-for-software-development/evidence/README_EVIDENCE.md) là minh chứng lịch sử, không thay thế video hiện tại.
+[![Xem video demo ReplyMind](docs/demo/replymind-demo-preview.jpg)](docs/demo/replymind-d2c-demo-edited.mp4)
 
-Trước khi quay, sử dụng dữ liệu thật đã được phép trình diễn: sản phẩm đang hoạt động, tài liệu chính sách, một đơn có mã và liên hệ khớp tài khoản khách, và tài khoản admin cùng thương hiệu. Cần cấu hình `DATABASE_URL`, `SUPABASE_DB_CA_CERT` nếu cần, một khóa AI, và các biến `DEMO_CUSTOMER_EMAIL`, `DEMO_CUSTOMER_PASSWORD`, `DEMO_ADMIN_EMAIL`, `DEMO_ADMIN_PASSWORD`, `DEMO_ORDER_CODE`, `DEMO_ORDER_CONTACT`. Tùy chọn `DEMO_BASE_URL` mặc định là `http://127.0.0.1:3000`. Điền các biến vào môi trường cục bộ hoặc `.env.local` được Git bỏ qua; không đưa mật khẩu vào lệnh, ảnh chụp hoặc video. Script đăng nhập qua API trước khi ghi hình.
+Nhấp vào ảnh để xem video demo.
 
-Nếu cần một bộ dữ liệu tổng hợp để quay, cấu hình mật khẩu `DEMO_ADMIN_PASSWORD` và `DEMO_CUSTOMER_PASSWORD` trong `.env.local`, sau đó chạy `npm run db:seed:demo`. Script lưu dữ liệu vào thương hiệu riêng trong PostgreSQL và điền các thông số demo còn lại vào `.env.local`; dữ liệu này là **minh họa được lưu trong database**, không phải khách hoặc đơn hàng thực. Tài khoản, mã đơn và nội dung chính sách chỉ dành cho trình diễn. Script không giả lập nhật ký AI gọi công cụ. Có thể chạy lại seed mà không ghi đè dữ liệu đã thay đổi.
-
-`npm run db:clean:demo` dọn bộ khởi tạo. Nếu phát hiện hội thoại, đơn, phiếu hoặc dữ liệu khác phát sinh trong thương hiệu trình diễn, lệnh dừng để tránh xóa nhầm; hãy kiểm tra và xử lý các bản ghi đó trước. Sau khi dọn, `.env.local` vẫn giữ nguyên và cần đổi lại `REPLYMIND_BRAND_CODE` nếu sử dụng thương hiệu khác. Tránh dùng các tài khoản trình diễn với dữ liệu vận hành hoặc gửi email tới địa chỉ minh họa.
-
-```powershell
-# Cài trình duyệt một lần nếu cần
-npx playwright install chromium
-npm run demo:record
-npm run demo:narrate
-# Hoặc quay rồi ghép tiếng liên tiếp:
-npm run demo:full
-```
-
-Với URL local, script tự mở server riêng trên một cổng trống; với URL triển khai, server phải có sẵn và được cấu hình tương ứng. Script ghi tin nhắn khách, ghi chú nội bộ và phản hồi của nhân viên vào database thật; chỉ dùng tài khoản và đơn được phép phục vụ demo. Nó kiểm tra dữ liệu, phiên đăng nhập, tra cứu, chuyển giao, bản nháp AI và mobile; sẽ dừng khi thiếu điều kiện hoặc gặp lỗi. Lệnh thuyết minh gửi lời thoại tới dịch vụ Microsoft Edge TTS qua mạng và dùng `ffmpeg-static` để ghép âm thanh. Mặc định giọng `vi-VN-HoaiMyNeural`; đặt `DEMO_TTS_VOICE=vi-VN-NamMinhNeural` để chọn giọng nam. Nếu lời thoại phải dời để tránh chồng tiếng, script cảnh báo cần kiểm tra lại đồng bộ hình. Luôn xem lại video để bảo đảm không lộ thông tin cá nhân ngoài phạm vi cho phép.
-
-Video này được quay với `DEMO_AI_FALLBACK=true`; trong lần chạy, nhà cung cấp trả lỗi 429 và có yêu cầu bị timeout. Khi gặp HTTP 429, 502, 503, 504 hoặc lỗi mạng, hệ thống dùng phân loại và bản nháp dự phòng dựa trên quy tắc và dữ liệu đã truy xuất, kèm nhãn `[Fallback Demo Mode: ...]`; đây không phải kết quả LLM. Trường hợp khóa sai hoặc phản hồi không hợp lệ vẫn báo lỗi. Các thao tác đơn hàng vẫn kiểm tra và ghi PostgreSQL thật, còn bản nháp luôn cần nhân viên duyệt. Sau khi quay, đặt `DEMO_AI_FALLBACK=false` hoặc xóa dòng này và khởi động lại server; mặc định cờ được tắt.
-
-### Kịch bản Demo & Lời thoại Thuyết minh
-
-Bản biên tập tăng tốc các đoạn chờ không có lời thuyết minh, căn giữa khung điện thoại và phóng lớn khu vực sản phẩm. Dữ liệu hiện chưa có ảnh sản phẩm thật nên video giữ khung thông báo thiếu ảnh. Có thể chạy `npm run demo:edit` để biên tập lại đúng bản quay gốc hiện tại; nếu quay lại, cần rà soát và cập nhật các mốc cắt trước khi dùng script.
-
-Các mốc dưới đây tương ứng với bản biên tập:
-
-| Thời lượng | Phân cảnh / Màn hình | Thao tác thực hiện | Lời thoại thuyết minh |
-| --- | --- | --- | --- |
-| 00:00 | Cửa hàng `/store` | Xem sản phẩm và đặt đơn website bằng phiên khách. | ReplyMind D2C hỗ trợ cửa hàng bán lẻ trực tiếp chăm sóc khách hàng sau mua. Khách xem sản phẩm trong cơ sở dữ liệu, đăng nhập và tạo đơn hàng ngay trên cửa hàng. |
-| 00:35 | Đơn website | Gửi yêu cầu đổi địa chỉ và kiểm tra cập nhật trong database. | Với đơn website chưa xuất kho, hệ thống đối chiếu quyền truy cập và điều kiện đơn trước khi cập nhật địa chỉ. Thao tác được ghi vào cơ sở dữ liệu và lịch sử hội thoại; phản hồi dành cho khách cần nhân viên xem xét. |
-| 01:45 | Đơn nhập | Đối chiếu mã đơn và liên hệ, rồi yêu cầu thay đổi đơn đang giao. | Đơn hàng nhập từ kênh khác có thể được tra cứu bằng mã đơn và thông tin liên hệ. Bước đối chiếu này chưa thay thế xác thực bằng mã một lần. Với đơn đang giao, yêu cầu thay đổi được chuyển cho nhân viên thay vì tự cập nhật trên sàn. |
-| 03:03 | Inbox và Copilot | Lọc ticket cần xử lý, xem tóm tắt, tạo bản nháp và gửi phản hồi. | Trên bàn làm việc ba cột, nhân viên lọc hội thoại cần xử lý, xem tóm tắt cùng lịch sử, và yêu cầu bản nháp từ trợ lý. Nhân viên có thể ghi chú nội bộ, kiểm tra nội dung rồi gửi câu trả lời cho khách. |
-| 04:15 | Hồ sơ và hậu mãi | Kiểm tra đơn, tạo phiếu và mở các tab quản trị. | Cột hồ sơ hiển thị thông tin khách và đơn hàng. Nhân viên có thể tạo phiếu hậu mãi trong cơ sở dữ liệu. Phiếu này không đồng nghĩa đã thay đổi hoặc hoàn tiền trên sàn bán hàng. |
-| 04:56 | Chat khách | Xem phản hồi từ nhân viên trong widget. | Tin nhắn do nhân viên gửi được lưu lại và cập nhật về khung chat của khách theo chu kỳ. Hai phía cùng theo dõi một cuộc hội thoại được lưu trong cơ sở dữ liệu. |
-| 05:06 | Mobile | Chuyển viewport `390×844`, xem cửa hàng và admin. | Cuối cùng, giao diện cửa hàng và bàn làm việc có bố cục cho màn hình điện thoại. Dự án có cấu hình build cho Cloudflare, còn việc triển khai cần được kiểm thử trên môi trường thực tế. |
-
-Lời thoại được điều chỉnh để phản ánh đúng tình trạng hiện tại: đối chiếu liên hệ chưa phải OTP, hệ thống dùng polling và chưa kiểm thử vận hành Cloudflare. Mốc bản quay gốc nằm trong `docs/demo/timestamps.json`; mốc bản biên tập nằm trong `docs/demo/replymind-d2c-demo-edited-timestamps.json`. Thời lượng bản quay mới có thể thay đổi nếu API phản hồi chậm.
+Video giới thiệu cửa hàng và đặt hàng, tra cứu và cập nhật đơn đủ điều kiện, chuyển yêu cầu cho nhân viên, bàn làm việc AI Copilot ba cột và giao diện trên điện thoại.
 
 ## 🏗️ Kiến trúc & luồng hoạt động
 
