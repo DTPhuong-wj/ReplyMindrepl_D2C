@@ -6,9 +6,7 @@ ReplyMind hỗ trợ phân loại yêu cầu, tra cứu đơn hàng, chuyển gi
 
 ## Video Demo
 
-[![Xem video demo ReplyMind](docs/demo/replymind-demo-preview.jpg)](docs/demo/replymind-d2c-demo-edited.mp4)
-
-Nhấp vào ảnh để xem video demo.
+https://github.com/user-attachments/assets/d83f3ce5-f4e0-4d0a-bcb9-dce85b90d0d8
 
 Video giới thiệu cửa hàng và đặt hàng, tra cứu và cập nhật đơn đủ điều kiện, chuyển yêu cầu cho nhân viên, bàn làm việc AI Copilot ba cột và giao diện trên điện thoại.
 
