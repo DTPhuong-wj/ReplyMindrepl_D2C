@@ -1,10 +1,11 @@
 import { IntentType, PriorityLevel, SentimentType } from "@prisma/client";
 import { z } from "zod";
 import { findCustomerOrder } from "@/services/db/order.service";
+import { evaluateWarrantyAndReturn } from "@/services/db/warranty.service";
 import { shippingAddressSchema, type OrderCardData, type ReplyDraft } from "@/types/chat";
 import { conversationScope, type SessionUser } from "./auth";
 import prisma from "./prisma";
-import { callLLM } from "./llm-client";
+import { callLLM, demoFallbackReason } from "./llm-client";
 
 // ==============================================================================
 // 1. Types & Interfaces
@@ -38,7 +39,7 @@ const replySchema = z.object({
 });
 
 // ==============================================================================
-// 2. RAG: Context Retrieval từ KnowledgeBase MySQL
+// 2. RAG: Context Retrieval từ KnowledgeBase PostgreSQL
 // ==============================================================================
 
 async function retrieveRelevantKB(
@@ -81,11 +82,11 @@ async function retrieveRelevantKB(
 }
 
 // ==============================================================================
-// 3. AI Tool Calling: Nhận diện mã đơn & truy vấn bảng Order trong MySQL
+// 3. Nhận diện mã đơn & truy vấn bảng Order trong PostgreSQL
 // ==============================================================================
 
 export function extractOrderCode(text: string): string | null {
-  const match = text.match(/\b(ORD-\d{1,12})\b/i);
+  const match = text.match(/\b((?:ORD|WEB|SPX|LZD|TIKI)-[A-Z0-9]{1,40})\b/i);
   return match ? match[1].toUpperCase() : null;
 }
 
@@ -104,11 +105,11 @@ interface ShippingAddressRequest {
   address: string;
 }
 
-const addressAction = /(?:đổi|cập nhật|sửa)\s+(?:lại\s+)?địa chỉ/iu;
+const addressAction = /(?:đổi|cập nhật|sửa)\s+(?:(?:giúp|cho)\s+(?:mình|tôi|em|tớ)\s+)?(?:lại\s+)?địa chỉ/iu;
 
 export function extractShippingAddressRequest(text: string): ShippingAddressRequest | null {
   const normalized = text.normalize("NFC");
-  const codes = new Set(Array.from(normalized.matchAll(/\bORD-\d{1,12}\b/gi), ([code]) => code.toUpperCase()));
+  const codes = new Set(Array.from(normalized.matchAll(/\b(?:ORD|WEB|SPX|LZD|TIKI)-[A-Z0-9]{1,40}\b/gi), ([code]) => code.toUpperCase()));
   const action = addressAction.exec(normalized);
   if (!action || codes.size !== 1 || /\?|không\s+(?:muốn\s+|cần\s+)?(?:đổi|cập nhật|sửa)/iu.test(normalized)) return null;
   const candidate = normalized.slice(action.index + action[0].length).match(/(?:\s|^)(?:sang|thành|mới\s+là|mới\s*[:：])\s*(?:[:：]\s*)?(.+)$/iu)?.[1];
@@ -164,7 +165,14 @@ export async function analyzeMessage(content: string): Promise<AnalysisResult> {
       confidence: parsed.confidence_score ?? parsed.confidence ?? null,
       summaryReason: parsed.summary_reason ?? parsed.summaryReason ?? "Phân tích tự động",
     };
-  } catch {
+  } catch (error) {
+    const reason = demoFallbackReason(error);
+    if (reason) {
+      console.warn(`[Fallback Demo Mode: ${reason}] Phân loại theo quy tắc; không sử dụng kết quả LLM.`);
+      const orderIntent = Boolean(orderCode) || /đơn hàng|vận đơn|giao hàng/iu.test(lower);
+      const returnIntent = /bảo hành|đổi size|đổi trả/iu.test(lower);
+      return { intent: returnIntent ? "RETURN_EXCHANGE" : orderIntent ? "ORDER_STATUS" : "OTHER", sentiment: "NEUTRAL", priority: returnIntent || orderIntent ? "MEDIUM" : "URGENT", confidence: null, summaryReason: `[Fallback Demo Mode: ${reason}] ${returnIntent ? "Khách cần kiểm tra chính sách hậu mãi." : orderIntent ? "Khách cần kiểm tra thông tin đơn hàng." : "Khách cần nhân viên hỗ trợ."}` };
+    }
     throw new Error("Không thể phân tích AI; hãy thử lại hoặc chuyển nhân viên.");
   }
 }
@@ -176,7 +184,7 @@ export async function analyzeMessage(content: string): Promise<AnalysisResult> {
 const F04_SYSTEM_PROMPT_TEMPLATE = `Bạn là Trợ lý AI Co-pilot ReplyMind cho CSKH D2C.
 Soạn câu trả lời hoàn chỉnh bằng tiếng Việt tuân thủ văn phong: {{tone}}.
 
-DỮ LIỆU ĐƠN HÀNG THỰC TẾ (TỪ TOOL CALLING MYSQL):
+DỮ LIỆU ĐƠN HÀNG THỰC TẾ (TỪ CƠ SỞ DỮ LIỆU):
 {{order_context}}
 
 CƠ SỞ TRI THỨC CHÍNH SÁCH (RAG):
@@ -204,7 +212,9 @@ export async function suggestConversationReply(conversationId: string, actor: Se
     prisma.brandTone.findFirst({ where: { brandId: conversation.brandId, isDefault: true } }),
   ]);
   const promptContent = addressAction.test(content) ? "Khách yêu cầu hỗ trợ đổi địa chỉ giao hàng." : content;
-  return generateReply(promptContent, kbContext, tone?.personaName ?? "Thân thiện", orderCard, matchedCitations, policyExcerpt);
+  const warranty = orderCard && /bảo hành|đổi|trả|hoàn tiền/iu.test(content) ? await evaluateWarrantyAndReturn(actor, orderCard.orderCode) : null;
+  const facts = warranty ? `\nHạn bảo hành: ${warranty.warrantyUntil?.toISOString() ?? "chưa có"}; tình trạng theo ngày: ${warranty.warrantyStatus}; số ngày còn lại: ${warranty.daysRemaining ?? "không xác định"}. Điều kiện đổi trả cần nhân viên kiểm tra; không tự khẳng định đủ điều kiện.` : "";
+  return generateReply(promptContent, kbContext + facts, tone?.personaName ?? "Thân thiện", orderCard, matchedCitations, policyExcerpt);
 }
 
 async function generateReply(
@@ -239,7 +249,18 @@ async function generateReply(
       suggestedAction: parsed.suggested_action ?? parsed.suggestedAction ?? "Kiểm tra và phản hồi khách hàng",
       orderCard: orderCard ?? null,
     };
-  } catch {
+  } catch (error) {
+    const reason = demoFallbackReason(error);
+    if (reason) {
+      console.warn(`[Fallback Demo Mode: ${reason}] Bản nháp dự phòng yêu cầu nhân viên kiểm duyệt.`);
+      const orderFact = orderCard ? `Đơn #${orderCard.orderCode} hiện có trạng thái ${orderCard.status}. ` : "";
+      return {
+        draftReply: `[Fallback Demo Mode: ${reason}] Chào bạn, ${orderFact}${policyExcerpt ? `Thông tin từ chính sách cửa hàng: ${policyExcerpt} ` : ""}Nhân viên sẽ kiểm tra yêu cầu và liên hệ hỗ trợ bạn.`,
+        citations: policyExcerpt ? matchedCitations : [],
+        suggestedAction: "Nhân viên kiểm tra chính sách, dữ liệu đơn và duyệt nội dung trước khi gửi.",
+        orderCard: orderCard ?? null,
+      };
+    }
     throw new Error("Không thể tạo bản nháp AI; hãy thử lại.");
   }
 }

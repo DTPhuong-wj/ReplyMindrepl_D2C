@@ -30,6 +30,7 @@ export function OrderCard({ order, compact = false }: OrderCardProps) {
         <span className="flex items-center gap-1.5 font-bold text-slate-800"><Package size={15} /> #{order.orderCode}</span>
         <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge.cls}`}>{badge.label}</span>
       </div>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500"><span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold">{order.platform ?? "Nguồn chưa xác định"}</span>{order.externalShopName && <span>{order.externalShopName}</span>}{order.externalOrderId && <span>· Mã gốc: {order.externalOrderId}</span>}</div>
       <div className="space-y-1">
         {items.map((item, idx) => (
           <div key={idx} className="flex justify-between text-xs text-gray-600">

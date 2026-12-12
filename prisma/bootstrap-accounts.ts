@@ -1,6 +1,7 @@
 /** Bootstrap explicitly configured test accounts without overwriting existing users. */
 import { createHash } from "node:crypto";
-import { PrismaClient, type Role } from "@prisma/client";
+import type { Role } from "@prisma/client";
+import { createDbClient } from "../scripts/db-client.mjs";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 
@@ -21,7 +22,7 @@ const accounts: AccountInput[] = [
   { email: env.SEED_USER1_EMAIL.toLowerCase(), password: env.SEED_USER1_PASSWORD, name: "Khách hàng kiểm thử 1", role: "CUSTOMER" },
   { email: env.SEED_USER2_EMAIL.toLowerCase(), password: env.SEED_USER2_PASSWORD, name: "Khách hàng kiểm thử 2", role: "CUSTOMER" },
 ];
-const prisma = new PrismaClient();
+const prisma = createDbClient();
 
 function conversationId(userId: string): string {
   const hash = createHash("sha256").update(`replymind-bootstrap:${userId}`).digest("hex");
@@ -38,7 +39,7 @@ async function main(): Promise<void> {
     if (user.brandId !== brand.id || user.role !== account.role || user.status !== "ACTIVE" || !await bcrypt.compare(account.password, user.passwordHash)) throw new Error("Existing account does not match the supplied settings; no password was changed");
     if (user.role === "CUSTOMER") await prisma.conversation.upsert({ where: { id: conversationId(user.id) }, update: {}, create: { id: conversationId(user.id), brandId: brand.id, customerId: user.id, customerIdentifier: user.email, customerName: user.fullName } });
   }
-  console.log("Đã xác nhận ba tài khoản và hai hội thoại kiểm thử trong MySQL.");
+  console.log("Đã xác nhận ba tài khoản và hai hội thoại kiểm thử trong cơ sở dữ liệu.");
 }
 
 main().catch((error: unknown) => { console.error("Không thể khởi tạo tài khoản:", error instanceof Error ? error.message : "lỗi không xác định"); process.exitCode = 1; }).finally(async () => { await prisma.$disconnect(); });

@@ -1,6 +1,8 @@
 # Dependencies and generated output at any depth
 node_modules/
 .next/
+.next-build-check/
+.next-demo-record/
 *.node
 out/
 build/
@@ -12,6 +14,16 @@ playwright-report/
 .pnp.js
 .yarn/cache/
 .vercel/
+.open-next/
+.wrangler/
+.dev.vars*
+.opennext-temp/
+docs/demo/*.webm
+docs/demo/*.mp4
+docs/demo/audio/
+docs/demo/timestamps.json
+docs/demo/*-timestamps.json
+docs/demo/.edit-work-*/
 *.tsbuildinfo
 next-env.d.ts
 

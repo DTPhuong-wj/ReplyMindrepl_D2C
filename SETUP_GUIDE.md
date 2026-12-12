@@ -1,20 +1,20 @@
 # Cài đặt và chạy ReplyMind
 
-Thực hiện lệnh tại gốc repository với Node.js, MySQL và dữ liệu cửa hàng đã được cấp quyền.
+Thực hiện lệnh tại gốc repository với Node.js, PostgreSQL / Supabase và dữ liệu cửa hàng đã được cấp quyền.
 
 ```powershell
 npm install
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-# Cấu hình DATABASE_URL và ít nhất một khóa OPENAI_API_KEY hoặc GEMINI_API_KEY.
+# Cấu hình DATABASE_URL, DIRECT_URL và nếu cần AI, một khóa nhà cung cấp.
 npx prisma generate
 npx prisma db push
 npm run db:seed
 npm run dev
 ```
 
-`db push` cập nhật schema; kiểm tra bản sao lưu và thông báo của Prisma trước khi chấp nhận bất kỳ thay đổi mất dữ liệu nào. `db:seed` chỉ kiểm tra số lượng bản ghi hiện có, không tạo hoặc ghi đè khách hàng, sản phẩm, đơn hàng hoặc chính sách. Cần nhập dữ liệu thật từ nguồn được phép trước khi chạy. Sau khi thêm cột tồn kho, giá trị mặc định là 0; cập nhật bằng tồn kho thực tế trước khi nhận đơn.
+`db push` cập nhật schema; kiểm tra bản sao lưu và thông báo của Prisma trước khi chấp nhận bất kỳ thay đổi mất dữ liệu nào. `db:seed` chỉ kiểm tra số lượng bản ghi hiện có, không tạo hoặc ghi đè khách hàng, sản phẩm, đơn hàng hoặc chính sách. Cần nhập dữ liệu thật từ nguồn được phép trước khi chạy. Sau khi thêm cột tồn kho, giá trị mặc định là 0; cập nhật bằng tồn kho thực tế trước khi nhận đơn. Với Supabase, bật Row Level Security và kiểm tra quyền `anon`/`authenticated` cho các bảng mới trước khi lưu dữ liệu.
 
-Đăng nhập bằng email và mật khẩu của tài khoản đang hoạt động trong MySQL. Khách truy cập `/store`; nhân viên dùng `/admin`. Tài khoản và phiên được phân tách theo vai trò. AI chỉ soạn bản nháp để nhân viên xem xét trước khi gửi. Khi nhà cung cấp AI không khả dụng, hệ thống chuyển tin nhắn cần phân tích cho nhân viên và hiển thị lỗi khi yêu cầu bản nháp.
+Đăng nhập bằng email và mật khẩu của tài khoản đang hoạt động trong PostgreSQL. Khách truy cập `/store`; nhân viên dùng `/admin`. Tài khoản và phiên được phân tách theo vai trò. AI chỉ soạn bản nháp để nhân viên xem xét trước khi gửi. Khi nhà cung cấp AI không khả dụng, hệ thống chuyển tin nhắn cần phân tích cho nhân viên và hiển thị lỗi khi yêu cầu bản nháp.
 
 ## Tài khoản và hội thoại
 
@@ -35,7 +35,7 @@ Kiểm tra hai chiều: đăng ký tại `/register`; trên `/store` mở chat v
 node --env-file=.env --env-file=.env.accounts.local scripts/verify-auth-chat.mjs
 ```
 
-Script kiểm thử tạo một khách và các tin nhắn kiểm thử trong database, không xóa chúng. Kiểm tra dữ liệu bằng MySQL:
+Script kiểm thử tạo một khách và các tin nhắn kiểm thử trong database, không xóa chúng. Kiểm tra dữ liệu bằng PostgreSQL:
 
 ```sql
 SELECT id, email, role, status FROM users;
@@ -45,4 +45,4 @@ SELECT conversation_id, sender_id, sender_type, content, sent_at FROM messages O
 SELECT user_id, expires_at FROM auth_sessions;
 ```
 
-`/marketplace-sync` chưa có tích hợp sàn thực tế và không hiển thị dữ liệu giả. Tham khảo [báo cáo rà soát và câu lệnh SQL](docs/mysql-real-data-audit.md).
+Quản lý kết nối tại `/admin/integrations`; chỉ Website có adapter hoạt động. Xem [hướng dẫn tích hợp nền tảng](docs/ecommerce-connectors.md) và [báo cáo rà soát MySQL lịch sử](docs/mysql-real-data-audit.md).

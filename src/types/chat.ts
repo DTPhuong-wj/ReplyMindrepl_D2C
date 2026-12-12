@@ -20,6 +20,9 @@ const orderCardSchema = z.object({
   shippingNote: z.string().nullable(),
   shippingAddress: z.string().nullish(),
   refundRequested: z.boolean().optional(),
+  platform: z.enum(["WEBSITE", "SHOPEE", "LAZADA", "TIKI", "OFFLINE"]).nullable().optional(),
+  externalOrderId: z.string().nullable().optional(),
+  externalShopName: z.string().nullable().optional(),
 });
 
 export type OrderCardData = z.infer<typeof orderCardSchema>;
@@ -46,12 +49,14 @@ export interface ReplyDraft {
   orderCard?: OrderCardData | null;
 }
 
-export type TicketStatus = "BOT_ACTIVE" | "HUMAN_NEEDED" | "CLOSED";
+export type TicketStatus = "BOT_ACTIVE" | "HUMAN_NEEDED" | "OPEN" | "CLOSED";
 
 export interface Ticket {
   id: string;
   customerName: string;
   channel: string;
+  platform?: "WEBSITE" | "SHOPEE" | "LAZADA" | "TIKI" | "OFFLINE" | null;
+  externalShopName?: string | null;
   status: TicketStatus;
   priority: string;
   latestIntent: string | null;

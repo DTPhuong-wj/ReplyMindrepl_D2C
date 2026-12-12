@@ -4,6 +4,7 @@ import { analyzeMessage, extractOrderCode, extractShippingAddressRequest, findMe
 import { conversationScope, type SessionUser } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { changeOrder } from "@/services/db/order.service";
+import { createAfterSalesRequest } from "@/services/db/after-sales.service";
 import type { OrderCardData } from "@/types/chat";
 
 interface CreateChatMessageInput {
@@ -71,6 +72,13 @@ export async function createChatMessage(input: CreateChatMessageInput): Promise<
       orderCard = await findMentionedOrder(content, actor.brandId, customerIdentifier, actor.id);
       if (orderCard) toolUsed = "lookup_order";
     }
+    const needsPlatformReview = Boolean(request && handoff && orderCard && orderCard.platform !== "WEBSITE");
+    if (request && handoff && orderCard) {
+      await createAfterSalesRequest(actor, orderCard.id, conversationId, `Khách yêu cầu đổi địa chỉ sang: ${request.address}`);
+    }
+    if (needsPlatformReview && orderCard) {
+      summary = `Yêu cầu đổi địa chỉ đơn #${orderCard.orderCode}; nguồn ${orderCard.platform ?? "chưa xác định"} cần nhân viên kiểm tra trên nền tảng.`;
+    }
 
     return await prisma.$transaction(async (tx) => {
       const priority = handoff ? "URGENT" : analysis.priority;
@@ -82,6 +90,9 @@ export async function createChatMessage(input: CreateChatMessageInput): Promise<
           ...(orderCard && toolUsed ? { attachments: { orderCard, toolUsed } } : {}),
         },
       });
+      if (toolUsed && orderCard) {
+        await tx.aiToolCall.create({ data: { brandId: actor.brandId, conversationId, orderId: orderCard.id, toolName: toolUsed, outcome: "SUCCESS" } });
+      }
       const latest = {
         id: conversationId,
         status: { notIn: [...closedStates] },
@@ -99,6 +110,9 @@ export async function createChatMessage(input: CreateChatMessageInput): Promise<
           where: { ...latest, status: { notIn: [...closedStates, "HUMAN_NEEDED"] } },
           data: { priority, aiSummary: summary },
         });
+      }
+      if (needsPlatformReview && orderCard) {
+        await tx.message.create({ data: { conversationId, brandId: actor.brandId, senderType: "INTERNAL_NOTE", content: summary } });
       }
       return { message: enriched };
     });
