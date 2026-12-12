@@ -2,7 +2,7 @@
 
 > AI Copilot hỗ trợ chăm sóc khách hàng cho thương hiệu D2C: kết nối storefront, hội thoại và dữ liệu đơn hàng PostgreSQL với bàn làm việc ba cột cho nhân viên.
 
-ReplyMind hỗ trợ phân loại yêu cầu, tra cứu đơn hàng, chuyển giao nhân viên và soạn bản nháp dựa trên chính sách cửa hàng. **Nhân viên xem xét và gửi phản hồi cho khách**; bản nháp AI không tự gửi.
+ReplyMind hỗ trợ phân loại yêu cầu, tra cứu đơn hàng, chuyển giao nhân viên và soạn bản nháp dựa trên chính sách cửa hàng. **Nhân viên xem xét và gửi phản hồi cho khách**.
 
 ## Video Demo
 
