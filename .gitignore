@@ -20,6 +20,7 @@ playwright-report/
 .opennext-temp/
 docs/demo/*.webm
 docs/demo/*.mp4
+!docs/demo/replymind-d2c-demo-edited.mp4
 docs/demo/audio/
 docs/demo/timestamps.json
 docs/demo/*-timestamps.json
